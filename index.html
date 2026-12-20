@@ -284,9 +284,12 @@
 
           <select id="filterRegion" onchange="onRegionChange()" aria-label="Filter Regional" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium theme-input cursor-pointer">
             <option value="ALL">Semua Regional (34 Bandara)</option>
-            <option value="I">Regional I (12 Bandara)</option>
-            <option value="II">Regional II (10 Bandara)</option>
-            <option value="III">Regional III (12 Bandara)</option>
+            <option value="I">Regional I (4 Bandara)</option>
+            <option value="II">Regional II (4 Bandara)</option>
+            <option value="III">Regional III (11 Bandara)</option>
+            <option value="IV">Regional IV (6 Bandara)</option>
+            <option value="V">Regional V (5 Bandara)</option>
+            <option value="VI">Regional VI (4 Bandara)</option>
           </select>
 
           <select id="filterAirport" onchange="onAirportChange()" aria-label="Filter Bandara" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium theme-input cursor-pointer max-w-full sm:max-w-[300px]">
@@ -593,45 +596,51 @@
     const CONFIG_STORAGE_KEY = 'injourney_sync_config_v2';
 
     const AIRPORTS_34 = [
-      // Regional I (12)
-      { code: 'CGK', name: 'Soekarno-Hatta (Tangerang)', region: 'I', sheetId: REFERENCE_SPREADSHEET_ID, sheetUrl: 'https://docs.google.com/spreadsheets/d/' + REFERENCE_SPREADSHEET_ID + '/edit' },
+      // Regional I (4)
       { code: 'HLP', name: 'Halim Perdanakusuma (Jakarta)', region: 'I', sheetId: '1HLP_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'KNO', name: 'Kualanamu (Deli Serdang)', region: 'I', sheetId: '1KNO_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'BTH', name: 'Hang Nadim (Batam)', region: 'I', sheetId: '1BTH_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'PLM', name: 'Sultan Mahmud Badaruddin II (Palembang)', region: 'I', sheetId: '1PLM_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'PKU', name: 'Sultan Syarif Kasim II (Pekanbaru)', region: 'I', sheetId: '1PKU_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'PDG', name: 'Minangkabau (Padang)', region: 'I', sheetId: '1PDG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
       { code: 'BDO', name: 'Husein Sastranegara (Bandung)', region: 'I', sheetId: '1BDO_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'BTJ', name: 'Sultan Iskandar Muda (Banda Aceh)', region: 'I', sheetId: '1BTJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'TNJ', name: 'Raja Haji Fisabilillah (Tanjung Pinang)', region: 'I', sheetId: '1TNJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'PGK', name: 'Depati Amir (Pangkal Pinang)', region: 'I', sheetId: '1PGK_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'TKG', name: 'Raden Inten II (Lampung)', region: 'I', sheetId: '1TKG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'KJT', name: 'Kertajati (Majalengka)', region: 'I', sheetId: '1KJT_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'CGK', name: 'Soekarno-Hatta (Tangerang)', region: 'I', sheetId: REFERENCE_SPREADSHEET_ID, sheetUrl: 'https://docs.google.com/spreadsheets/d/' + REFERENCE_SPREADSHEET_ID + '/edit' },
 
-      // Regional II (10)
-      { code: 'SUB', name: 'Juanda (Surabaya)', region: 'II', sheetId: '1SUB_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      // Regional II (4)
+      { code: 'BWX', name: 'Banyuwangi (Banyuwangi)', region: 'II', sheetId: '1BWX_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
       { code: 'DPS', name: 'I Gusti Ngurah Rai (Denpasar)', region: 'II', sheetId: '1DPS_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'YIA', name: 'Yogyakarta International', region: 'II', sheetId: '1YIA_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'SRG', name: 'Jenderal Ahmad Yani (Semarang)', region: 'II', sheetId: '1SRG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'SOC', name: 'Adi Soemarmo (Solo)', region: 'II', sheetId: '1SOC_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
       { code: 'LOP', name: 'Zainuddin Abdul Madjid (Lombok)', region: 'II', sheetId: '1LOP_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'BDJ', name: 'Syamsudin Noor (Banjarmasin)', region: 'II', sheetId: '1BDJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'PNK', name: 'Supadio (Pontianak)', region: 'II', sheetId: '1PNK_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'PKY', name: 'Tjilik Riwut (Palangkaraya)', region: 'II', sheetId: '1PKY_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'KJB', name: 'Kertajati (Majalengka)', region: 'II', sheetId: '1KJB_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'KOE', name: 'El Tari (Kupang)', region: 'II', sheetId: '1KOE_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
 
-      // Regional III (12)
-      { code: 'UPG', name: 'Sultan Hasanuddin (Makassar)', region: 'III', sheetId: '1UPG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'BPN', name: 'Sultan Aji Muhammad Sulaiman (Balikpapan)', region: 'III', sheetId: '1BPN_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'MDC', name: 'Sam Ratulangi (Manado)', region: 'III', sheetId: '1MDC_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'AMQ', name: 'Pattimura (Ambon)', region: 'III', sheetId: '1AMQ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'KOE', name: 'El Tari (Kupang)', region: 'III', sheetId: '1KOE_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'DJJ', name: 'Sentani (Jayapura)', region: 'III', sheetId: '1DJJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'TIM', name: 'Mozes Kilangin (Timika)', region: 'III', sheetId: '1TIM_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'SOQ', name: 'Domine Eduard Osok (Sorong)', region: 'III', sheetId: '1SOQ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'BIK', name: 'Frans Kaisiepo (Biak)', region: 'III', sheetId: '1BIK_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'KDI', name: 'Haluoleo (Kendari)', region: 'III', sheetId: '1KDI_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'PLW', name: 'Mutiara SIS Al-Jufrie (Palu)', region: 'III', sheetId: '1PLW_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
-      { code: 'TTE', name: 'Sultan Babullah (Ternate)', region: 'III', sheetId: '1TTE_2026_NATARU_SAFETY_CAP', sheetUrl: '' }
+      // Regional III (11)
+      { code: 'BTJ', name: 'Sultan Iskandar Muda (Banda Aceh)', region: 'III', sheetId: '1BTJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'DTB', name: 'Raja Sisingamangaraja XII (Tapanuli Utara)', region: 'III', sheetId: '1DTB_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'PDG', name: 'Minangkabau (Padang)', region: 'III', sheetId: '1PDG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'PKU', name: 'Sultan Syarif Kasim II (Pekanbaru)', region: 'III', sheetId: '1PKU_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'DJB', name: 'Sultan Thaha (Jambi)', region: 'III', sheetId: '1DJB_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'PLM', name: 'Sultan Mahmud Badaruddin II (Palembang)', region: 'III', sheetId: '1PLM_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'BKS', name: 'Fatmawati Soekarno (Bengkulu)', region: 'III', sheetId: '1BKS_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'TKG', name: 'Radin Inten II (Lampung)', region: 'III', sheetId: '1TKG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'PGK', name: 'Depati Amir (Pangkal Pinang)', region: 'III', sheetId: '1PGK_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'TJQ', name: 'H.A.S. Hanandjoeddin (Belitung)', region: 'III', sheetId: '1TJQ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'TNJ', name: 'Raja Haji Fisabilillah (Tanjung Pinang)', region: 'III', sheetId: '1TNJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+
+      // Regional IV (6)
+      { code: 'SOC', name: 'Adi Soemarmo (Solo)', region: 'IV', sheetId: '1SOC_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'SRG', name: 'Jenderal Ahmad Yani (Semarang)', region: 'IV', sheetId: '1SRG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'PWL', name: 'Jenderal Besar Soedirman (Purbalingga)', region: 'IV', sheetId: '1PWL_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'JOG', name: 'Adisutjipto (Yogyakarta)', region: 'IV', sheetId: '1JOG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'YIA', name: 'Yogyakarta International (Kulon Progo)', region: 'IV', sheetId: '1YIA_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'SUB', name: 'Juanda (Surabaya)', region: 'IV', sheetId: '1SUB_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+
+      // Regional V (5)
+      { code: 'MDC', name: 'Sam Ratulangi (Manado)', region: 'V', sheetId: '1MDC_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'UPG', name: 'Sultan Hasanuddin (Makassar)', region: 'V', sheetId: '1UPG_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'AMQ', name: 'Pattimura (Ambon)', region: 'V', sheetId: '1AMQ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'DJJ', name: 'Sentani (Jayapura)', region: 'V', sheetId: '1DJJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'BIK', name: 'Frans Kaisiepo (Biak)', region: 'V', sheetId: '1BIK_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+
+      // Regional VI (4)
+      { code: 'PNK', name: 'Supadio (Pontianak)', region: 'VI', sheetId: '1PNK_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'PKY', name: 'Tjilik Riwut (Palangka Raya)', region: 'VI', sheetId: '1PKY_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'BDJ', name: 'Syamsudin Noor (Banjarmasin)', region: 'VI', sheetId: '1BDJ_2026_NATARU_SAFETY_CAP', sheetUrl: '' },
+      { code: 'BPN', name: 'Sultan Aji Muhammad Sulaiman Sepinggan (Balikpapan)', region: 'VI', sheetId: '1BPN_2026_NATARU_SAFETY_CAP', sheetUrl: '' }
     ];
 
     const CHECKLIST_SECTIONS = {
@@ -1495,7 +1504,7 @@
                 '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line></svg>' +
               '</div>' +
               '<div class="min-w-0">' +
-                '<div class="text-sm font-extrabold">Monitoring Terpadu: 34 Bandar Udara (Regional I, II &amp; III)</div>' +
+                '<div class="text-sm font-extrabold">Monitoring Terpadu: 34 Bandar Udara (Regional I–VI)</div>' +
                 '<p class="text-xs mt-0.5 leading-relaxed" style="color: var(--text-muted);">' +
                   'Pilih salah satu bandara pada filter di bawah untuk membuka/membuat spreadsheet khususnya secara otomatis. ' +
                   'Saat ini <strong>' + connectedCount + '</strong> spreadsheet sudah memiliki tautan aktif di cache browser (termasuk referensi CGK).' +
@@ -1625,7 +1634,7 @@
       ];
 
       // Ringkasan per regional
-      const regionalCards = ['I', 'II', 'III'].map(reg => {
+      const regionalCards = ['I', 'II', 'III', 'IV', 'V', 'VI'].map(reg => {
         const aps = AIRPORTS_34.filter(a => a.region === reg);
         const rCap = state.capList.filter(c => aps.some(a => a.code === c.airport));
         const rOverdue = rCap.filter(c => c.statusPenyelesaian === 'Overdue').length;
@@ -1867,6 +1876,7 @@
       const dirtyCount = state.checklist.filter(r => r.airport === activeCode && r.dirty).length;
       const chkHasRealSheet = Boolean(apObj.sheetId && !isPlaceholderSheetId(apObj.sheetId));
       const chkSheetUrl = String(apObj.sheetUrl || '').trim() || (chkHasRealSheet ? 'https://docs.google.com/spreadsheets/d/' + apObj.sheetId + '/edit' : '');
+      let tbodyHtml = '';
       ['A', 'B', 'C'].forEach(sec => {
         const secRows = rows.filter(r => r.section === sec);
         if (secRows.length === 0) return;
@@ -2619,7 +2629,6 @@
         '    if (capSheet) {',
         '      clearDataRowsKeepHeaders(capSheet, CONFIG.HEADER_ROW_CAP);',
         '      ensureTechnicalColumnsAndGetMap(capSheet, CONFIG.HEADER_ROW_CAP);',
-        '      clearTechnicalColumnsIJK(capSheet, CONFIG.HEADER_ROW_CAP);',
         '      capSnapshot = exportSheetSnapshot(capSheet, CONFIG.HEADER_ROW_CAP);',
         '    }',
         '  } catch (openErr) { Logger.log("openById: " + openErr.message); }',
@@ -2672,11 +2681,13 @@
         'function clearTechnicalColumnsIJK(sheet, headerRow) {',
         '  try {',
         '    const target = sheet || SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();',
-        '    if (!target) return;',
-        '    const isChk = target.getName() === CONFIG.SHEET_CHECKLIST;',
-        '    const hRow = headerRow || detectHeaderRow(target, isChk ? CONFIG.HEADER_ROW : CONFIG.HEADER_ROW_CAP, isChk);',
-        '    const numRows = Math.max(target.getMaxRows() - hRow + 1, 1);',
-        '    const rIJK = target.getRange(Math.max(1, hRow), 9, numRows, 3);',
+        '    if (!target || target.getMaxColumns() < 9) return;',
+        '    if (target.getName() !== CONFIG.SHEET_CHECKLIST) return;',
+        '    const hRow = headerRow || detectHeaderRow(target, CONFIG.HEADER_ROW, true);',
+        '    if (target.getMaxRows() < Math.max(1, hRow)) return;',
+        '    const numRows = target.getMaxRows() - Math.max(1, hRow) + 1;',
+        '    const numCols = Math.min(3, target.getMaxColumns() - 8);',
+        '    const rIJK = target.getRange(Math.max(1, hRow), 9, numRows, numCols);',
         '    rIJK.breakApart();',
         '    rIJK.clearContent();',
         '  } catch (e) {}',
@@ -2686,11 +2697,12 @@
         '  const isChecklist = sheet.getName() === CONFIG.SHEET_CHECKLIST;',
         '  const hRow = detectHeaderRow(sheet, headerRow || (isChecklist ? CONFIG.HEADER_ROW : CONFIG.HEADER_ROW_CAP), isChecklist);',
         '  const baseCols = isChecklist ? 8 : Math.max(sheet.getLastColumn(), 1);',
+        '  if (sheet.getMaxColumns() < baseCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), baseCols - sheet.getMaxColumns());',
         '  if (isChecklist) {',
-        '    try { sheet.getRange(hRow, 1, 1, 11).breakApart(); } catch (e) {}',
+        '    try { sheet.getRange(hRow, 1, 1, Math.min(11, sheet.getMaxColumns())).breakApart(); } catch (e) {}',
         '  }',
         '  if (hRow > 1) {',
-        '    const prevVals = sheet.getRange(hRow - 1, 1, 1, Math.max(sheet.getLastColumn(), 11)).getValues()[0];',
+        '    const prevVals = sheet.getRange(hRow - 1, 1, 1, Math.min(Math.max(sheet.getLastColumn(), baseCols), sheet.getMaxColumns())).getValues()[0];',
         '    for (let c = 0; c < prevVals.length; c++) {',
         '      const v = String(prevVals[c] || "").trim();',
         '      if (v === CONFIG.COL_ROW_UUID || v === CONFIG.COL_UPDATED_AT || v === CONFIG.COL_SYNC_SOURCE) {',
@@ -2698,7 +2710,7 @@
         '      }',
         '    }',
         '  }',
-        '  const lastCol = Math.max(sheet.getLastColumn(), baseCols);',
+        '  const lastCol = Math.min(Math.max(sheet.getLastColumn(), baseCols), sheet.getMaxColumns());',
         '  const headers = sheet.getRange(hRow, 1, 1, lastCol).getValues()[0].map(function(h) { return String(h || "").trim(); });',
         '  if (isChecklist && headers.slice(0, 8).every(function(h) { return !h; })) {',
         '    if (!syncHeaderFromReference(sheet, hRow)) sheet.getRange(hRow, 1, 1, 8).setValues([CONFIG.CHECKLIST_HEADERS]);',
@@ -2706,8 +2718,20 @@
         '    for (let i = 0; i < 8; i++) headers[i] = ref[i];',
         '  }',
         '  const reqCols = [CONFIG.COL_ROW_UUID, CONFIG.COL_UPDATED_AT, CONFIG.COL_SYNC_SOURCE];',
+        '  const writeTechCols = !isChecklist || CONFIG.WRITE_TECHNICAL_COLUMNS;',
         '  let insertCol = Math.max(baseCols, headers.length);',
-        '  if (!CONFIG.WRITE_TECHNICAL_COLUMNS) {',
+        '  if (writeTechCols) {',
+        '    reqCols.forEach(function(colName) {',
+        '      if (!headers.some(function(h) { return h.toLowerCase() === colName.toLowerCase(); })) {',
+        '        insertCol += 1;',
+        '        if (insertCol > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), insertCol - sheet.getMaxColumns());',
+        '        const cell = sheet.getRange(hRow, insertCol);',
+        '        cell.setValue(colName);',
+        '        cell.setFontWeight("bold");',
+        '        headers[insertCol - 1] = colName;',
+        '      }',
+        '    });',
+        '  } else {',
         '    reqCols.forEach(function(colName, i) { if (!headers[8 + i]) headers[8 + i] = colName; });',
         '    clearTechnicalColumnsIJK(sheet, hRow);',
         '  }',
@@ -2720,11 +2744,15 @@
         '  try {',
         '    const hRow = headerRow || CONFIG.HEADER_ROW;',
         '    const startRow = hRow + 1;',
-        '    const rows = Math.max(sheet.getMaxRows() - startRow + 1, 41);',
+        '    if (sheet.getMaxRows() < startRow) return;',
+        '    const rows = sheet.getMaxRows() - startRow + 1;',
+        '    const statusCol = (colMap && colMap["Status Kepatuhan"]) || 6;',
+        '    const riskCol = (colMap && colMap["Tingkat Risiko"]) || 7;',
+        '    if (statusCol > sheet.getMaxColumns() || riskCol > sheet.getMaxColumns()) return;',
         '    const statusRule = SpreadsheetApp.newDataValidation().requireValueInList(CONFIG.STATUS_COMPLIANCE_OPTIONS, true).setAllowInvalid(false).build();',
         '    const riskRule = SpreadsheetApp.newDataValidation().requireValueInList(CONFIG.RISK_LEVEL_OPTIONS, true).setAllowInvalid(false).build();',
-        '    sheet.getRange(startRow, (colMap && colMap["Status Kepatuhan"]) || 6, rows, 1).setDataValidation(statusRule);',
-        '    sheet.getRange(startRow, (colMap && colMap["Tingkat Risiko"]) || 7, rows, 1).setDataValidation(riskRule);',
+        '    sheet.getRange(startRow, statusCol, rows, 1).setDataValidation(statusRule);',
+        '    sheet.getRange(startRow, riskCol, rows, 1).setDataValidation(riskRule);',
         '  } catch (e) {}',
         '}',
         '',
@@ -2736,7 +2764,10 @@
         '    if (existing.some(function(r) { return r.some(function(v) { return String(v || "").trim() !== ""; }); })) return false;',
         '  }',
         '  const items = getMasterChecklistItems();',
-        '  const writeCols = Math.max(8, Math.min(totalCols || 8, 8));',
+        '  const writeCols = 8;',
+        '  const reqLastRow = startRow + items.length - 1;',
+        '  if (sheet.getMaxRows() < reqLastRow) sheet.insertRowsAfter(sheet.getMaxRows(), reqLastRow - sheet.getMaxRows());',
+        '  if (sheet.getMaxColumns() < writeCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), writeCols - sheet.getMaxColumns());',
         '  const out = items.map(function(row) { return row.slice(0, writeCols); });',
         '  sheet.getRange(startRow, 1, out.length, writeCols).setValues(out);',
         '  applyChecklistDataValidations(sheet, hRow, colMap);',
@@ -2792,9 +2823,11 @@
         '',
         'function upsertRowInSheet(sheet, rowUuid, dataObj) {',
         '  const isChk = sheet.getName() === CONFIG.SHEET_CHECKLIST;',
+        '  const writeTechCols = !isChk || CONFIG.WRITE_TECHNICAL_COLUMNS;',
         '  const meta = ensureTechnicalColumnsAndGetMap(sheet, isChk ? CONFIG.HEADER_ROW : CONFIG.HEADER_ROW_CAP);',
         '  const startRow = meta.headerRow + 1;',
         '  const lastRow = sheet.getLastRow();',
+        '  const safeUuid = String(rowUuid || Utilities.getUuid()).trim();',
         '  const kodeTarget = String((dataObj && dataObj["Kode Kegiatan"]) || "").trim().toUpperCase();',
         '  let targetRow = -1;',
         '  if (isChk && kodeTarget && lastRow >= startRow) {',
@@ -2803,40 +2836,38 @@
         '      if (String(kodes[i][0] || "").trim().toUpperCase() === kodeTarget) { targetRow = startRow + i; break; }',
         '    }',
         '  }',
+        '  const uuidCol = meta.colMap[CONFIG.COL_ROW_UUID];',
+        '  if (targetRow === -1 && uuidCol && uuidCol <= sheet.getMaxColumns() && lastRow >= startRow) {',
+        '    const uuids = sheet.getRange(startRow, uuidCol, lastRow - startRow + 1, 1).getValues();',
+        '    for (let i = 0; i < uuids.length; i++) {',
+        '      if (String(uuids[i][0] || "").trim() === safeUuid) { targetRow = startRow + i; break; }',
+        '    }',
+        '  }',
         '  const isNew = targetRow === -1;',
         '  if (isNew) targetRow = Math.max(lastRow + 1, startRow);',
-        '  const readCols = isChk ? 8 : Math.max(meta.totalCols, 8);',
+        '  if (sheet.getMaxRows() < targetRow) sheet.insertRowsAfter(sheet.getMaxRows(), targetRow - sheet.getMaxRows());',
+        '  const readCols = isChk && !writeTechCols ? 8 : Math.max(meta.totalCols, 8);',
+        '  if (sheet.getMaxColumns() < readCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), readCols - sheet.getMaxColumns());',
         '  const cur = isNew ? new Array(readCols).fill("") : sheet.getRange(targetRow, 1, 1, readCols).getValues()[0];',
         '  meta.headers.forEach(function(h, idx) { if (h && idx < readCols && Object.prototype.hasOwnProperty.call(dataObj, h)) cur[idx] = dataObj[h]; });',
+        '  if (writeTechCols) {',
+        '    const updatedCol = meta.colMap[CONFIG.COL_UPDATED_AT];',
+        '    const srcCol = meta.colMap[CONFIG.COL_SYNC_SOURCE];',
+        '    if (uuidCol && uuidCol <= readCols) cur[uuidCol - 1] = safeUuid;',
+        '    if (updatedCol && updatedCol <= readCols) cur[updatedCol - 1] = new Date().toISOString();',
+        '    if (srcCol && srcCol <= readCols) cur[srcCol - 1] = "DASHBOARD_SYNC";',
+        '  }',
         '  sheet.getRange(targetRow, 1, 1, readCols).setValues([cur]);',
-        '  return { row_number: targetRow, row_uuid: String(rowUuid || ""), kode_kegiatan: kodeTarget, created: isNew };',
+        '  return { row_number: targetRow, row_uuid: safeUuid, kode_kegiatan: kodeTarget, created: isNew };',
         '}',
         '',
         'function deleteRowInSheet(sheet, rowUuid) {',
         '  const safeUuid = String(rowUuid || "").trim();',
         '  if (!safeUuid) return false;',
-        '  const meta = ensureTechnicalColumnsAndGetMap(sheet);',
+        '  const hRow = sheet.getName() === CONFIG.SHEET_CAP ? CONFIG.HEADER_ROW_CAP : CONFIG.HEADER_ROW;',
+        '  const meta = ensureTechnicalColumnsAndGetMap(sheet, hRow);',
         '  const uuidCol = meta.colMap[CONFIG.COL_ROW_UUID];',
-        '  const startRow = (sheet.getName() === CONFIG.SHEET_CAP ? CONFIG.HEADER_ROW_CAP : CONFIG.HEADER_ROW) + 1;',
-        '  const lastRow = sheet.getLastRow();',
-        '  if (!uuidCol || lastRow < startRow) return false;',
-        '  const vals = sheet.getRange(startRow, uuidCol, lastRow - startRow + 1, 1).getValues();',
-        '  for (let i = 0; i < vals.length; i++) {',
-        '    if (String(vals[i][0] || "").trim() === safeUuid) { sheet.deleteRow(startRow + i); return true; }',
-        '  }',
-        '  return false;',
-        '}',
-        '',
-        'function jsonResponse(obj) {',
-        '  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);',
-        '}',
-        '',
-        'function formattedResponse(obj, callback) {',
-        '  const txt = JSON.stringify(obj);',
-        '  if (callback) return ContentService.createTextOutput(callback + "(" + txt + ");").setMimeType(ContentService.MimeType.JAVASCRIPT);',
-        '  return jsonResponse(obj);',
-        '}',
-        '',
+        '  const startRow = hRow + 1;',
         'function doGet(e) {',
         '  const params = (e && e.parameter) || {};',
         '  const cb = params.callback ? String(params.callback).replace(/[^a-zA-Z0-9_$.]/g, "") : "";',
