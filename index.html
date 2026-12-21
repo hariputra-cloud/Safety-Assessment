@@ -594,6 +594,7 @@
     const REFERENCE_SPREADSHEET_ID = '1shLD0H_CvdBvK3unls2nrEWZqOlL41jqMKsZBHvBoUQ';
     const SHEET_CACHE_KEY = 'injourney_airport_sheet_cache_v2';
     const CONFIG_STORAGE_KEY = 'injourney_sync_config_v2';
+    const CHECKLIST_DRAFT_KEY = 'injourney_checklist_drafts_v1';
 
     const AIRPORTS_34 = [
       // Regional I (4)
@@ -868,9 +869,75 @@
             }
           });
         }
+
+        // Pulihkan draf checklist yang belum tersinkron agar isian tidak hilang saat refresh
+        const draftRaw = safeStorageGet(CHECKLIST_DRAFT_KEY);
+        if (draftRaw) {
+          const drafts = JSON.parse(draftRaw);
+          Object.keys(drafts).forEach(code => {
+            const d = drafts[code];
+            if (!d) return;
+            ensureChecklistItemsForAirport(code);
+            if (d.meta && typeof d.meta === 'object') {
+              state.checklistMetaByAirport[code] = { ...state.checklistMetaByAirport[code], ...d.meta };
+            }
+            if (d.items && typeof d.items === 'object') {
+              Object.keys(d.items).forEach(kode => {
+                const target = state.checklist.find(c => c.airport === code && c.kodeKegiatan === kode);
+                const saved = d.items[kode];
+                if (target && saved) {
+                  if (saved.statusKepatuhan !== undefined) target.statusKepatuhan = saved.statusKepatuhan;
+                  if (saved.tingkatRisiko !== undefined) target.tingkatRisiko = saved.tingkatRisiko;
+                  if (saved.keterangan !== undefined) target.keterangan = saved.keterangan;
+                  target.dirty = true;
+                }
+              });
+            }
+          });
+        }
       } catch (e) {
         console.warn('Gagal memuat cache lokal:', e);
       }
+    }
+
+    function persistChecklistDraft(airportCode) {
+      try {
+        const draftRaw = safeStorageGet(CHECKLIST_DRAFT_KEY);
+        const drafts = draftRaw ? JSON.parse(draftRaw) : {};
+        const dirtyItems = state.checklist.filter(c => c.airport === airportCode && c.dirty);
+        if (dirtyItems.length === 0) {
+          delete drafts[airportCode];
+        } else {
+          const itemsMap = {};
+          dirtyItems.forEach(item => {
+            itemsMap[item.kodeKegiatan] = {
+              statusKepatuhan: item.statusKepatuhan,
+              tingkatRisiko: item.tingkatRisiko,
+              keterangan: item.keterangan
+            };
+          });
+          drafts[airportCode] = {
+            meta: state.checklistMetaByAirport[airportCode] || {},
+            items: itemsMap,
+            updatedAt: new Date().toISOString()
+          };
+        }
+        safeStorageSet(CHECKLIST_DRAFT_KEY, JSON.stringify(drafts));
+      } catch (e) { /* Abaikan bila storage penuh */ }
+    }
+
+    function normalizeDateInput(val) {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmy) {
+        return dmy[3] + '-' + ('0' + dmy[2]).slice(-2) + '-' + ('0' + dmy[1]).slice(-2);
+      }
+      const iso = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (iso) {
+        return iso[1] + '-' + ('0' + iso[2]).slice(-2) + '-' + ('0' + iso[3]).slice(-2);
+      }
+      return '';
     }
 
     function saveAirportSheetCache(code, sheetId, sheetUrl, fileName) {
@@ -942,14 +1009,18 @@
         info: 'bg-slate-900 text-white border-slate-700'
       };
       const el = document.createElement('div');
-      el.className = 'pointer-events-auto px-4 py-2.5 rounded-xl shadow-xl border text-xs font-semibold animate-in ' + (colorMap[type] || colorMap.info);
+      el.className = 'pointer-events-auto cursor-pointer px-4 py-2.5 rounded-xl shadow-xl border text-xs font-semibold animate-in ' + (colorMap[type] || colorMap.info);
       el.textContent = message;
+      el.title = 'Klik untuk menutup';
+      el.onclick = () => { if (el.parentNode) el.parentNode.removeChild(el); };
       container.appendChild(el);
+      const duration = (type === 'error' || type === 'warning') ? 6000 : 3500;
       setTimeout(() => {
+        if (!el.parentNode) return;
         el.style.opacity = '0';
         el.style.transition = 'opacity 0.25s ease';
         setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
-      }, 3200);
+      }, duration);
     }
 
     // Salin teks kompatibel iframe menggunakan document.execCommand('copy')
@@ -1312,15 +1383,30 @@
 
     async function sendAppsScriptRequest(postPayload, jsonpPayload) {
       try {
-        const res = await fetch(state.webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(postPayload)
-        });
-        const text = await res.text();
-        return JSON.parse(text);
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 22000) : null;
+        try {
+          const res = await fetch(state.webhookUrl, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(postPayload),
+            signal: controller ? controller.signal : undefined
+          });
+          const text = await res.text();
+          const trimmed = String(text || '').trim();
+          if (!trimmed || (trimmed.charAt(0) !== '{' && trimmed.charAt(0) !== '[')) {
+            throw new Error('Respons Web App bukan JSON (cek URL /exec & deploy Who has access: Anyone).');
+          }
+          return JSON.parse(trimmed);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
       } catch (fetchErr) {
-        return await callAppsScriptJsonp(jsonpPayload || postPayload);
+        if (jsonpPayload === false) {
+          throw fetchErr;
+        }
+        return await callAppsScriptJsonp(jsonpPayload || postPayload, 22000);
       }
     }
 
@@ -1328,9 +1414,10 @@
       ensureChecklistItemsForAirport(airportCode);
       if (remoteMeta && typeof remoteMeta === 'object') {
         const cur = state.checklistMetaByAirport[airportCode] || {};
+        const normDate = normalizeDateInput(remoteMeta.tanggalPemeriksaan);
         state.checklistMetaByAirport[airportCode] = {
           namaBandara: remoteMeta.namaBandara || cur.namaBandara || airportCode,
-          tanggalPemeriksaan: remoteMeta.tanggalPemeriksaan !== undefined ? remoteMeta.tanggalPemeriksaan : cur.tanggalPemeriksaan,
+          tanggalPemeriksaan: normDate || (remoteMeta.tanggalPemeriksaan !== undefined ? remoteMeta.tanggalPemeriksaan : cur.tanggalPemeriksaan),
           dasarSuratEdaran: remoteMeta.dasarSuratEdaran !== undefined ? remoteMeta.dasarSuratEdaran : cur.dasarSuratEdaran,
           timInspeksi: remoteMeta.timInspeksi !== undefined ? remoteMeta.timInspeksi : cur.timInspeksi
         };
@@ -1988,13 +2075,16 @@
       if (!target) return;
       target.keterangan = value;
       target.dirty = true;
+      persistChecklistDraft(target.airport);
     }
 
     function commitChecklistText(id, value) {
       const target = state.checklist.find(c => c.id === id);
       if (!target) return;
       target.keterangan = value;
+      target.dirty = true;
       target.updatedAt = nowTime();
+      persistChecklistDraft(target.airport);
       syncChecklistItemToSheet(target);
     }
 
@@ -2004,6 +2094,7 @@
       target[field] = value;
       target.updatedAt = nowTime();
       target.dirty = true;
+      persistChecklistDraft(target.airport);
       renderAll();
       if (autoSyncNow) {
         syncChecklistItemToSheet(target);
@@ -2013,6 +2104,7 @@
     function updateChecklistMetaField(airportCode, field, value) {
       ensureChecklistItemsForAirport(airportCode);
       state.checklistMetaByAirport[airportCode][field] = value;
+      persistChecklistDraft(airportCode);
       syncChecklistMetaToSheet(airportCode);
     }
 
@@ -2023,9 +2115,9 @@
     }
 
     async function syncChecklistItemToSheet(item) {
-      if (!item || !state.webhookUrl) return;
+      if (!item || !state.webhookUrl) return { ok: false, error: 'URL Web App belum diisi.' };
       const ap = AIRPORTS_34.find(a => a.code === item.airport);
-      if (!ap) return;
+      if (!ap) return { ok: false, error: 'Bandara tidak ditemukan.' };
 
       setSyncIndicator(true, 'Sync ' + ap.code + ' (' + item.kodeKegiatan + ')...');
       try {
@@ -2066,10 +2158,14 @@
         }
 
         item.dirty = false;
+        persistChecklistDraft(ap.code);
         pushSyncLog(ap.code, 'Checklist Inspeksi', 'UPDATE', 'Kode ' + item.kodeKegiatan + ' (' + item.statusKepatuhan + ' | ' + item.tingkatRisiko + ') tersimpan ke Google Sheets.');
         renderAll();
+        return { ok: true, data: data };
       } catch (err) {
-        pushSyncLog(ap.code, 'Checklist Inspeksi', 'ERROR', 'Perubahan lokal disimpan; gagal kirim ke Sheets (' + item.kodeKegiatan + '): ' + err.message);
+        const msg = err && err.message ? err.message : String(err);
+        pushSyncLog(ap.code, 'Checklist Inspeksi', 'ERROR', 'Perubahan lokal disimpan; gagal kirim ke Sheets (' + item.kodeKegiatan + '): ' + msg);
+        return { ok: false, error: msg };
       } finally {
         setSyncIndicator(false, '34 Sheets Terhubung');
       }
@@ -2078,7 +2174,7 @@
     async function syncChecklistMetaToSheet(airportCode) {
       const ap = AIRPORTS_34.find(a => a.code === airportCode);
       const meta = state.checklistMetaByAirport[airportCode];
-      if (!ap || !meta || !state.webhookUrl) return;
+      if (!ap || !meta || !state.webhookUrl) return { ok: false, error: 'URL Web App belum diisi.' };
 
       setSyncIndicator(true, 'Sync Header ' + ap.code + '...');
       try {
@@ -2105,67 +2201,186 @@
         if (!data || !data.success) throw new Error((data && data.message) || 'Gagal menyimpan header formulir.');
         pushSyncLog(ap.code, 'Checklist Inspeksi', 'UPDATE', 'Header formulir tersinkron ke Google Sheets.');
         showToast('Header formulir ' + ap.code + ' disinkronkan.', 'success');
+        return { ok: true, data: data };
       } catch (err) {
-        pushSyncLog(ap.code, 'Checklist Inspeksi', 'ERROR', 'Header disimpan lokal; gagal kirim ke Sheets: ' + err.message);
+        const msg = err && err.message ? err.message : String(err);
+        pushSyncLog(ap.code, 'Checklist Inspeksi', 'ERROR', 'Header disimpan lokal; gagal kirim ke Sheets: ' + msg);
+        return { ok: false, error: msg };
       } finally {
         setSyncIndicator(false, '34 Sheets Terhubung');
       }
     }
 
+    function buildCompactChecklistChunks(items, maxUrlEncodedLen) {
+      const limit = maxUrlEncodedLen || 1350;
+      const chunks = [];
+      let current = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const compact = {
+          k: item.kodeKegiatan,
+          s: item.statusKepatuhan,
+          r: item.tingkatRisiko,
+          n: item.keterangan || ''
+        };
+        const candidate = current.concat([compact]);
+        if (current.length > 0 && encodeURIComponent(JSON.stringify(candidate)).length > limit) {
+          chunks.push(current);
+          current = [compact];
+        } else {
+          current = candidate;
+        }
+      }
+      if (current.length > 0) chunks.push(current);
+      return chunks;
+    }
+
     async function submitAllChecklistToSheet(airportCode) {
+      if (state.isSavingChecklist) return;
       const ap = AIRPORTS_34.find(a => a.code === airportCode);
       if (!ap) return;
+      if (!state.webhookUrl) {
+        showToast('URL Web App belum diisi. Buka Konfigurasi Sync & Script.', 'warning');
+        return;
+      }
 
       const items = state.checklist.filter(c => c.airport === airportCode);
       const dirtyItems = items.filter(c => c.dirty);
       const targetItems = dirtyItems.length > 0 ? dirtyItems : items;
       const meta = state.checklistMetaByAirport[airportCode] || {};
 
+      // Pastikan perubahan header yang sedang diketik ikut terbaca sebelum submit
+      const elSurat = document.getElementById('chkMetaSurat');
+      const elTgl = document.getElementById('chkMetaTanggal');
+      const elTim = document.getElementById('chkMetaTim');
+      if (elSurat) meta.dasarSuratEdaran = elSurat.value;
+      if (elTgl) meta.tanggalPemeriksaan = elTgl.value;
+      if (elTim) meta.timInspeksi = elTim.value;
+      state.checklistMetaByAirport[airportCode] = meta;
+      persistChecklistDraft(airportCode);
+
       state.isSavingChecklist = true;
       setSyncIndicator(true, 'Menyimpan ' + targetItems.length + ' item ' + ap.code + '...');
       renderAll();
 
       try {
+        // 1. Coba kirim via POST (paling cepat untuk 41 baris sekaligus)
         let data = null;
+        let usedJsonpFallback = false;
         try {
-          const res = await fetch(state.webhookUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              action: 'BATCH_UPSERT_CHECKLIST',
-              api_secret: state.apiSecret,
-              kode_bandara: ap.code,
-              nama_bandara: ap.name,
-              meta: meta,
-              rows: targetItems.map(item => ({
-                'Row_UUID': item.rowUuid,
-                'Kode Kegiatan': item.kodeKegiatan,
-                'Kelompok Item': item.kelompokItem,
-                'Kegiatan Pemeriksaan': item.kegiatan,
-                'Detail Lingkup Kegiatan Pemeriksaan': item.detailLingkup,
-                'Kriteria / Parameter Standar': item.kriteriaStandar,
-                'Status Kepatuhan': item.statusKepatuhan,
-                'Tingkat Risiko': item.tingkatRisiko,
-                'Keterangan / Temuan Lapangan': item.keterangan
-              }))
-            })
-          });
-          data = JSON.parse(await res.text());
+          data = await sendAppsScriptRequest({
+            action: 'BATCH_UPSERT_CHECKLIST',
+            api_secret: state.apiSecret,
+            kode_bandara: ap.code,
+            nama_bandara: ap.name,
+            meta: meta,
+            rows: targetItems.map(item => ({
+              'Row_UUID': item.rowUuid,
+              'Kode Kegiatan': item.kodeKegiatan,
+              'Kelompok Item': item.kelompokItem,
+              'Kegiatan Pemeriksaan': item.kegiatan,
+              'Detail Lingkup Kegiatan Pemeriksaan': item.detailLingkup,
+              'Kriteria / Parameter Standar': item.kriteriaStandar,
+              'Status Kepatuhan': item.statusKepatuhan,
+              'Tingkat Risiko': item.tingkatRisiko,
+              'Keterangan / Temuan Lapangan': item.keterangan
+            }))
+          }, false);
         } catch (fetchErr) {
-          await syncChecklistMetaToSheet(airportCode);
-          for (let i = 0; i < Math.min(targetItems.length, 10); i++) {
-            await syncChecklistItemToSheet(targetItems[i]);
-          }
-          data = { success: true, updated_count: targetItems.length };
+          usedJsonpFallback = true;
+          pushSyncLog(ap.code, 'Checklist Inspeksi', 'INFO', 'POST diblokir/gagal (' + fetchErr.message + '); beralih ke fallback JSONP bertahap...');
         }
 
-        if (!data || !data.success) throw new Error((data && data.message) || 'Batch sync gagal.');
-        targetItems.forEach(item => { item.dirty = false; });
-        pushSyncLog(ap.code, 'Checklist Inspeksi', 'SYNC', 'Submit & Sync berhasil (' + (data.updated_count || targetItems.length) + ' baris diperbarui).');
-        showToast('Checklist ' + ap.code + ' berhasil disinkronkan ke Spreadsheet.', 'success');
+        if (!usedJsonpFallback) {
+          if (!data || !data.success) {
+            throw new Error((data && data.message) || 'Batch sync ditolak server Apps Script.');
+          }
+          targetItems.forEach(item => { item.dirty = false; });
+          persistChecklistDraft(ap.code);
+          pushSyncLog(ap.code, 'Checklist Inspeksi', 'SYNC', 'Submit & Sync berhasil (' + (data.updated_count || targetItems.length) + ' baris + header diperbarui).');
+          showToast('Checklist ' + ap.code + ' (' + (data.updated_count || targetItems.length) + ' item) berhasil disinkronkan!', 'success');
+          return;
+        }
+
+        // 2. Fallback JSONP chunked (bebas CORS, mengirim SELURUH item tanpa batas 10)
+        const metaRes = await syncChecklistMetaToSheet(airportCode);
+        if (!metaRes.ok && /not defined/i.test(metaRes.error || '')) {
+          throw new Error(metaRes.error);
+        }
+
+        const chunks = buildCompactChecklistChunks(targetItems, 1350);
+        let syncedCount = 0;
+        let failedCount = 0;
+        let fallbackSingleMode = false;
+        let lastErrMsg = metaRes.ok ? '' : (metaRes.error || '');
+
+        for (let ci = 0; ci < chunks.length; ci++) {
+          const chunk = chunks[ci];
+          setSyncIndicator(true, 'Sync ' + ap.code + ' paket ' + (ci + 1) + '/' + chunks.length + '...');
+          if (!fallbackSingleMode) {
+            try {
+              const chunkRes = await callAppsScriptJsonp({
+                action: 'BATCH_UPSERT_CHECKLIST',
+                api_secret: state.apiSecret,
+                kode_bandara: ap.code,
+                nama_bandara: ap.name,
+                rows_json: JSON.stringify(chunk)
+              }, 25000);
+              if (!chunkRes || !chunkRes.success) {
+                const em = (chunkRes && chunkRes.message) || 'Gagal menyimpan paket data.';
+                if (/not defined/i.test(em) || /Unauthorized/i.test(em)) {
+                  throw new Error(em);
+                }
+                // Jika Apps Script versi lama belum mendukung BATCH_UPSERT_CHECKLIST via GET
+                fallbackSingleMode = true;
+                lastErrMsg = em;
+              } else {
+                const doneKodes = new Set(chunk.map(x => String(x.k || '').toUpperCase()));
+                targetItems.forEach(it => {
+                  if (doneKodes.has(it.kodeKegiatan.toUpperCase())) it.dirty = false;
+                });
+                syncedCount += chunk.length;
+                persistChecklistDraft(ap.code);
+                continue;
+              }
+            } catch (chunkErr) {
+              if (/not defined/i.test(chunkErr.message || '') || /Unauthorized/i.test(chunkErr.message || '')) {
+                throw chunkErr;
+              }
+              fallbackSingleMode = true;
+              lastErrMsg = chunkErr.message;
+            }
+          }
+
+          // Fallback terakhir: per-item untuk sisa paket (tetap seluruh item, tidak dipotong 10)
+          for (let j = 0; j < chunk.length; j++) {
+            const targetObj = targetItems.find(it => it.kodeKegiatan.toUpperCase() === String(chunk[j].k || '').toUpperCase());
+            if (!targetObj) continue;
+            const singleRes = await syncChecklistItemToSheet(targetObj);
+            if (singleRes.ok) syncedCount++;
+            else {
+              failedCount++;
+              lastErrMsg = singleRes.error || lastErrMsg;
+            }
+          }
+        }
+
+        persistChecklistDraft(ap.code);
+        if (syncedCount > 0 && failedCount === 0) {
+          pushSyncLog(ap.code, 'Checklist Inspeksi', 'SYNC', 'Submit & Sync (JSONP) berhasil (' + syncedCount + ' baris diperbarui).');
+          showToast('Checklist ' + ap.code + ' (' + syncedCount + ' item) berhasil disinkronkan!', 'success');
+        } else if (syncedCount > 0) {
+          showToast(syncedCount + ' item tersimpan, ' + failedCount + ' gagal: ' + lastErrMsg, 'warning');
+        } else {
+          throw new Error(lastErrMsg || 'Tidak ada baris yang berhasil disimpan ke Apps Script.');
+        }
       } catch (err) {
-        pushSyncLog(ap.code, 'Checklist Inspeksi', 'ERROR', 'Gagal Submit Checklist ke Spreadsheet: ' + err.message);
-        showToast('Gagal terhubung ke Apps Script. Cek Konfigurasi Sync.', 'warning');
+        const rawMsg = err && err.message ? err.message : String(err);
+        const hint = (/not defined/i.test(rawMsg))
+          ? ' Code.gs di Apps Script masih memakai versi yang rusak — salin ulang skrip terbaru dari Konfigurasi Sync & Script lalu Deploy > New deployment.'
+          : '';
+        pushSyncLog(ap.code, 'Checklist Inspeksi', 'ERROR', 'Gagal Submit Checklist ke Spreadsheet: ' + rawMsg + hint);
+        showToast('Gagal submit (' + rawMsg.slice(0, 120) + ').' + (hint ? ' Perbarui & deploy ulang Code.gs!' : ' Cek Konfigurasi Sync.'), 'error');
       } finally {
         state.isSavingChecklist = false;
         setSyncIndicator(false, '34 Sheets Terhubung');
@@ -2608,216 +2823,216 @@
         '  }',
         '',
         '  const templateFile = DriveApp.getFileById(CONFIG.TEMPLATE_SPREADSHEET_ID);',
-        '  const newFile = targetFolder ? templateFile.makeCopy(targetFileName, targetFolder) : templateFile.makeCopy(targetFileName);',
-        '  const newId = newFile.getId();',
-        '  props.setProperty(propKey, newId);',
-        '',
-        '  let checklistSnapshot = [];',
-        '  let capSnapshot = [];',
+        'function normalizeSheetDateValue(rawVal, displayVal) {',
         '  try {',
-        '    const newSs = SpreadsheetApp.openById(newId);',
-        '    const chkSheet = newSs.getSheetByName(CONFIG.SHEET_CHECKLIST);',
-        '    if (chkSheet) {',
-        '      try { chkSheet.getRange("B4").setValue(code + " - " + name); } catch (e) {}',
-        '      const chkMeta = ensureTechnicalColumnsAndGetMap(chkSheet, CONFIG.HEADER_ROW);',
-        '      seedChecklistIfEmpty(chkSheet, chkMeta.headerRow, chkMeta.colMap, chkMeta.totalCols);',
-        '      applyChecklistDataValidations(chkSheet, chkMeta.headerRow, chkMeta.colMap);',
-        '      clearTechnicalColumnsIJK(chkSheet, chkMeta.headerRow);',
-        '      checklistSnapshot = exportSheetSnapshot(chkSheet, chkMeta.headerRow);',
+        '    if (rawVal instanceof Date && !isNaN(rawVal.getTime())) {',
+        '      const tz = Session.getScriptTimeZone() || "Asia/Jakarta";',
+        '      return Utilities.formatDate(rawVal, tz, "yyyy-MM-dd");',
         '    }',
-        '    const capSheet = newSs.getSheetByName(CONFIG.SHEET_CAP);',
-        '    if (capSheet) {',
-        '      clearDataRowsKeepHeaders(capSheet, CONFIG.HEADER_ROW_CAP);',
-        '      ensureTechnicalColumnsAndGetMap(capSheet, CONFIG.HEADER_ROW_CAP);',
-        '      capSnapshot = exportSheetSnapshot(capSheet, CONFIG.HEADER_ROW_CAP);',
-        '    }',
-        '  } catch (openErr) { Logger.log("openById: " + openErr.message); }',
-        '',
-        '  try { newFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.EDIT); } catch (e) {}',
-        '  return { created: true, spreadsheetId: newId, spreadsheetUrl: newFile.getUrl(), fileName: newFile.getName(), checklist: checklistSnapshot, cap: capSnapshot };',
-        '}',
-        '',
-        'function clearDataRowsKeepHeaders(sheet, headerRow) {',
-        '  const hRow = headerRow || CONFIG.HEADER_ROW;',
-        '  const lastRow = sheet.getLastRow();',
-        '  const lastCol = Math.max(sheet.getLastColumn(), 1);',
-        '  if (lastRow >= hRow + 1) sheet.getRange(hRow + 1, 1, lastRow - hRow, lastCol).clearContent();',
-        '}',
-        '',
-        'function detectHeaderRow(sheet, preferredRow, isChecklist) {',
-        '  if (!isChecklist) return preferredRow;',
-        '  const maxScan = Math.min(Math.max(sheet.getLastRow(), preferredRow), 12);',
-        '  for (let r = 1; r <= maxScan; r++) {',
-        '    const vals = sheet.getRange(r, 1, 1, 8).getValues()[0];',
-        '    if (vals.some(function(v) { return String(v || "").trim().toLowerCase() === "kode kegiatan"; })) return r;',
-        '  }',
-        '  return preferredRow;',
-        '}',
-        '',
-        'function syncHeaderFromReference(targetSheet, headerRow) {',
-        '  const sources = [CONFIG.REFERENCE_SPREADSHEET_ID, CONFIG.TEMPLATE_SPREADSHEET_ID];',
-        '  for (let i = 0; i < sources.length; i++) {',
-        '    try {',
-        '      const refSs = SpreadsheetApp.openById(sources[i]);',
-        '      const refSheet = refSs.getSheetByName(CONFIG.SHEET_CHECKLIST);',
-        '      if (!refSheet) continue;',
-        '      const refRow = detectHeaderRow(refSheet, headerRow || CONFIG.HEADER_ROW, true);',
-        '      const srcRange = refSheet.getRange(refRow, 1, 1, 8);',
-        '      const vals = srcRange.getValues()[0];',
-        '      if (vals.some(function(v) { return String(v || "").trim() !== ""; })) {',
-        '        if (targetSheet.getMaxColumns() < 8) targetSheet.insertColumnsAfter(targetSheet.getMaxColumns(), 8 - targetSheet.getMaxColumns());',
-        '        const dstRange = targetSheet.getRange(headerRow || CONFIG.HEADER_ROW, 1, 1, 8);',
-        '        dstRange.breakApart();',
-        '        dstRange.setValues([vals]);',
-        '        dstRange.setFontWeight(srcRange.getFontWeights()[0][0] || "bold");',
-        '        dstRange.setBackground(srcRange.getBackgrounds()[0][0] || "#0f2d52");',
-        '        dstRange.setFontColor(srcRange.getFontColors()[0][0] || "#ffffff");',
-        '        return true;',
-        '      }',
-        '    } catch (e) {}',
-        '  }',
-        '  return false;',
-        '}',
-        '',
-        'function clearTechnicalColumnsIJK(sheet, headerRow) {',
-        '  try {',
-        '    const target = sheet || SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();',
-        '    if (!target || target.getMaxColumns() < 9) return;',
-        '    if (target.getName() !== CONFIG.SHEET_CHECKLIST) return;',
-        '    const hRow = headerRow || detectHeaderRow(target, CONFIG.HEADER_ROW, true);',
-        '    if (target.getMaxRows() < Math.max(1, hRow)) return;',
-        '    const numRows = target.getMaxRows() - Math.max(1, hRow) + 1;',
-        '    const numCols = Math.min(3, target.getMaxColumns() - 8);',
-        '    const rIJK = target.getRange(Math.max(1, hRow), 9, numRows, numCols);',
-        '    rIJK.breakApart();',
-        '    rIJK.clearContent();',
-        '  } catch (e) {}',
-        '}',
-        '',
-        'function ensureTechnicalColumnsAndGetMap(sheet, headerRow) {',
-        '  const isChecklist = sheet.getName() === CONFIG.SHEET_CHECKLIST;',
-        '  const hRow = detectHeaderRow(sheet, headerRow || (isChecklist ? CONFIG.HEADER_ROW : CONFIG.HEADER_ROW_CAP), isChecklist);',
-        '  const baseCols = isChecklist ? 8 : Math.max(sheet.getLastColumn(), 1);',
-        '  if (sheet.getMaxColumns() < baseCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), baseCols - sheet.getMaxColumns());',
-        '  if (isChecklist) {',
-        '    try { sheet.getRange(hRow, 1, 1, Math.min(11, sheet.getMaxColumns())).breakApart(); } catch (e) {}',
-        '  }',
-        '  if (hRow > 1) {',
-        '    const prevVals = sheet.getRange(hRow - 1, 1, 1, Math.min(Math.max(sheet.getLastColumn(), baseCols), sheet.getMaxColumns())).getValues()[0];',
-        '    for (let c = 0; c < prevVals.length; c++) {',
-        '      const v = String(prevVals[c] || "").trim();',
-        '      if (v === CONFIG.COL_ROW_UUID || v === CONFIG.COL_UPDATED_AT || v === CONFIG.COL_SYNC_SOURCE) {',
-        '        sheet.getRange(hRow - 1, c + 1).clearContent();',
-        '      }',
-        '    }',
-        '  }',
-        '  const lastCol = Math.min(Math.max(sheet.getLastColumn(), baseCols), sheet.getMaxColumns());',
-        '  const headers = sheet.getRange(hRow, 1, 1, lastCol).getValues()[0].map(function(h) { return String(h || "").trim(); });',
-        '  if (isChecklist && headers.slice(0, 8).every(function(h) { return !h; })) {',
-        '    if (!syncHeaderFromReference(sheet, hRow)) sheet.getRange(hRow, 1, 1, 8).setValues([CONFIG.CHECKLIST_HEADERS]);',
-        '    const ref = sheet.getRange(hRow, 1, 1, 8).getValues()[0].map(function(h) { return String(h || "").trim(); });',
-        '    for (let i = 0; i < 8; i++) headers[i] = ref[i];',
-        '  }',
-        '  const reqCols = [CONFIG.COL_ROW_UUID, CONFIG.COL_UPDATED_AT, CONFIG.COL_SYNC_SOURCE];',
-        '  const writeTechCols = !isChecklist || CONFIG.WRITE_TECHNICAL_COLUMNS;',
-        '  let insertCol = Math.max(baseCols, headers.length);',
-        '  if (writeTechCols) {',
-        '    reqCols.forEach(function(colName) {',
-        '      if (!headers.some(function(h) { return h.toLowerCase() === colName.toLowerCase(); })) {',
-        '        insertCol += 1;',
-        '        if (insertCol > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), insertCol - sheet.getMaxColumns());',
-        '        const cell = sheet.getRange(hRow, insertCol);',
-        '        cell.setValue(colName);',
-        '        cell.setFontWeight("bold");',
-        '        headers[insertCol - 1] = colName;',
-        '      }',
-        '    });',
-        '  } else {',
-        '    reqCols.forEach(function(colName, i) { if (!headers[8 + i]) headers[8 + i] = colName; });',
-        '    clearTechnicalColumnsIJK(sheet, hRow);',
-        '  }',
-        '  const colMap = {};',
-        '  headers.forEach(function(h, idx) { if (h) colMap[h] = idx + 1; });',
-        '  return { colMap: colMap, headers: headers, totalCols: insertCol, headerRow: hRow };',
-        '}',
-        '',
-        'function applyChecklistDataValidations(sheet, headerRow, colMap) {',
-        '  try {',
-        '    const hRow = headerRow || CONFIG.HEADER_ROW;',
-        '    const startRow = hRow + 1;',
-        '    if (sheet.getMaxRows() < startRow) return;',
-        '    const rows = sheet.getMaxRows() - startRow + 1;',
-        '    const statusCol = (colMap && colMap["Status Kepatuhan"]) || 6;',
-        '    const riskCol = (colMap && colMap["Tingkat Risiko"]) || 7;',
-        '    if (statusCol > sheet.getMaxColumns() || riskCol > sheet.getMaxColumns()) return;',
-        '    const statusRule = SpreadsheetApp.newDataValidation().requireValueInList(CONFIG.STATUS_COMPLIANCE_OPTIONS, true).setAllowInvalid(false).build();',
-        '    const riskRule = SpreadsheetApp.newDataValidation().requireValueInList(CONFIG.RISK_LEVEL_OPTIONS, true).setAllowInvalid(false).build();',
-        '    sheet.getRange(startRow, statusCol, rows, 1).setDataValidation(statusRule);',
-        '    sheet.getRange(startRow, riskCol, rows, 1).setDataValidation(riskRule);',
-        '  } catch (e) {}',
-        '}',
-        '',
-        'function seedChecklistIfEmpty(sheet, headerRow, colMap, totalCols) {',
-        '  const hRow = headerRow || CONFIG.HEADER_ROW;',
-        '  const startRow = hRow + 1;',
-        '  if (sheet.getLastRow() >= startRow) {',
-        '    const existing = sheet.getRange(startRow, 1, sheet.getLastRow() - startRow + 1, 3).getValues();',
-        '    if (existing.some(function(r) { return r.some(function(v) { return String(v || "").trim() !== ""; }); })) return false;',
-        '  }',
-        '  const items = getMasterChecklistItems();',
-        '  const writeCols = 8;',
-        '  const reqLastRow = startRow + items.length - 1;',
-        '  if (sheet.getMaxRows() < reqLastRow) sheet.insertRowsAfter(sheet.getMaxRows(), reqLastRow - sheet.getMaxRows());',
-        '  if (sheet.getMaxColumns() < writeCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), writeCols - sheet.getMaxColumns());',
-        '  const out = items.map(function(row) { return row.slice(0, writeCols); });',
-        '  sheet.getRange(startRow, 1, out.length, writeCols).setValues(out);',
-        '  applyChecklistDataValidations(sheet, hRow, colMap);',
-        '  clearTechnicalColumnsIJK(sheet, hRow);',
-        '  return true;',
-        '}',
-        '',
-        'function rowToObject(headers, vals) {',
-        '  const obj = {};',
-        '  for (let i = 0; i < headers.length; i++) {',
-        '    if (!headers[i]) continue;',
-        '    obj[headers[i]] = vals[i] instanceof Date ? vals[i].toISOString() : (vals[i] !== undefined && vals[i] !== null ? vals[i] : "");',
-        '  }',
-        '  return obj;',
-        '}',
-        '',
-        'function exportSheetSnapshot(sheet, headerRow) {',
-        '  const isChk = sheet.getName() === CONFIG.SHEET_CHECKLIST;',
-        '  const meta = ensureTechnicalColumnsAndGetMap(sheet, headerRow || (isChk ? CONFIG.HEADER_ROW : CONFIG.HEADER_ROW_CAP));',
-        '  const startRow = meta.headerRow + 1;',
-        '  const lastRow = sheet.getLastRow();',
-        '  if (lastRow < startRow) return [];',
-        '  const writeTechCols = !isChk || CONFIG.WRITE_TECHNICAL_COLUMNS;',
-        '  const uuidCol = meta.colMap[CONFIG.COL_ROW_UUID];',
-        '  const readCols = Math.max(1, Math.min(meta.totalCols, sheet.getMaxColumns()));',
-        '  const values = sheet.getRange(startRow, 1, lastRow - startRow + 1, readCols).getValues();',
-        '  const out = [];',
-        '  for (let i = 0; i < values.length; i++) {',
-        '    const rowVals = values[i];',
-        '    if (rowVals.every(function(v) { return String(v || "").trim() === ""; })) continue;',
-        '    let rowUuid = (uuidCol && uuidCol <= rowVals.length) ? String(rowVals[uuidCol - 1] || "").trim() : "";',
-        '    if (!rowUuid) {',
-        '      rowUuid = Utilities.getUuid();',
-        '      if (writeTechCols && uuidCol && uuidCol <= sheet.getMaxColumns()) {',
-        '        sheet.getRange(startRow + i, uuidCol).setValue(rowUuid);',
-        '      }',
-        '    }',
-        '    if (uuidCol) rowVals[uuidCol - 1] = rowUuid;',
-        '    const obj = rowToObject(meta.headers, rowVals);',
-        '    obj._row_number = startRow + i;',
-        '    obj[CONFIG.COL_ROW_UUID] = rowUuid;',
-        '    out.push(obj);',
-        '  }',
-        '  return out;',
+        '    const s = String(displayVal || rawVal || "").trim();',
+        '    if (!s) return "";',
+        '    const dmy = s.match(/^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})$/);',
+        '    if (dmy) return dmy[3] + "-" + ("0" + dmy[2]).slice(-2) + "-" + ("0" + dmy[1]).slice(-2);',
+        '    const iso = s.match(/^(\\d{4})[\\/\\-](\\d{1,2})[\\/\\-](\\d{1,2})/);',
+        '    if (iso) return iso[1] + "-" + ("0" + iso[2]).slice(-2) + "-" + ("0" + iso[3]).slice(-2);',
+        '    return s;',
+        '  } catch (e) { return String(displayVal || rawVal || "").trim(); }',
         '}',
         '',
         'function getChecklistMeta(sheet) {',
-        '  sheet.getRange(targetRow, 1, 1, readCols).setValues([cur.slice(0, readCols)]);',
+        '  try {',
+        '    const tglCell = sheet.getRange("B5");',
+        '    return {',
+        '      namaBandara: String(sheet.getRange("B4").getDisplayValue() || "").trim(),',
+        '      tanggalPemeriksaan: normalizeSheetDateValue(tglCell.getValue(), tglCell.getDisplayValue()),',
+        '      dasarSuratEdaran: String(sheet.getRange("F4").getDisplayValue() || "").trim(),',
+        '      timInspeksi: String(sheet.getRange("F5").getDisplayValue() || "").trim()',
+        '    };',
+        '  } catch (e) {',
+        '    return { namaBandara: "", tanggalPemeriksaan: "", dasarSuratEdaran: "", timInspeksi: "" };',
+        '  }',
+        '}',
+        '',
+        'function setChecklistMeta(sheet, meta) {',
+        '  if (!sheet || !meta) return getChecklistMeta(sheet);',
+        '  if (meta.namaBandara !== undefined && meta.namaBandara !== "") sheet.getRange("B4").setValue(String(meta.namaBandara));',
+        '  if (meta.tanggalPemeriksaan !== undefined) sheet.getRange("B5").setValue(String(meta.tanggalPemeriksaan));',
+        '  if (meta.dasarSuratEdaran !== undefined) sheet.getRange("F4").setValue(String(meta.dasarSuratEdaran));',
+        '  if (meta.timInspeksi !== undefined) sheet.getRange("F5").setValue(String(meta.timInspeksi));',
+        '  return getChecklistMeta(sheet);',
+        '}',
+        '',
+        'function upsertRowInSheet(sheet, rowUuid, dataObj) {',
+        '  const isChecklist = sheet.getName() === CONFIG.SHEET_CHECKLIST;',
+        '  const writeTechCols = !isChecklist || CONFIG.WRITE_TECHNICAL_COLUMNS;',
+        '  const meta = ensureTechnicalColumnsAndGetMap(sheet, isChecklist ? CONFIG.HEADER_ROW : CONFIG.HEADER_ROW_CAP);',
+        '  const colMap = meta.colMap;',
+        '  const headers = meta.headers;',
+        '  const totalCols = meta.totalCols;',
+        '  const headerRow = meta.headerRow;',
+        '  const uuidCol = colMap[CONFIG.COL_ROW_UUID];',
+        '  const updatedAtCol = colMap[CONFIG.COL_UPDATED_AT];',
+        '  const syncSourceCol = colMap[CONFIG.COL_SYNC_SOURCE];',
+        '  const kodeCol = colMap["Kode Kegiatan"] || 1;',
+        '  const dataStartRow = headerRow + 1;',
+        '  const lastRow = sheet.getLastRow();',
+        '  let targetRow = -1;',
+        '  const safeUuid = String(rowUuid || Utilities.getUuid()).trim();',
+        '  const kodeTarget = String((dataObj && dataObj["Kode Kegiatan"]) || "").trim().toUpperCase();',
+        '  if (isChecklist && kodeTarget && lastRow >= dataStartRow) {',
+        '    const existingKodes = sheet.getRange(dataStartRow, kodeCol, lastRow - dataStartRow + 1, 1).getValues();',
+        '    for (let i = 0; i < existingKodes.length; i++) {',
+        '      if (String(existingKodes[i][0] || "").trim().toUpperCase() === kodeTarget) { targetRow = dataStartRow + i; break; }',
+        '    }',
+        '  }',
+        '  if (targetRow === -1 && uuidCol && uuidCol <= sheet.getMaxColumns() && lastRow >= dataStartRow) {',
+        '    const existingUuids = sheet.getRange(dataStartRow, uuidCol, lastRow - dataStartRow + 1, 1).getValues();',
+        '    for (let i = 0; i < existingUuids.length; i++) {',
+        '      if (String(existingUuids[i][0] || "").trim() === safeUuid) { targetRow = dataStartRow + i; break; }',
+        '    }',
+        '  }',
+        '  const isNew = targetRow === -1;',
+        '  if (isNew) targetRow = Math.max(lastRow + 1, dataStartRow);',
+        '  if (sheet.getMaxRows() < targetRow) sheet.insertRowsAfter(sheet.getMaxRows(), targetRow - sheet.getMaxRows());',
+        '  const writeCols = writeTechCols ? Math.max(totalCols, isChecklist ? 8 : totalCols) : (isChecklist ? 8 : totalCols);',
+        '  if (sheet.getMaxColumns() < writeCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), writeCols - sheet.getMaxColumns());',
+        '  const cur = isNew ? new Array(writeCols).fill("") : sheet.getRange(targetRow, 1, 1, writeCols).getValues()[0];',
+        '  const nowIso = new Date().toISOString();',
+        '  headers.forEach(function(h, idx) {',
+        '    if (!h || idx >= writeCols) return;',
+        '    if (Object.prototype.hasOwnProperty.call(dataObj, h)) cur[idx] = dataObj[h];',
+        '  });',
+        '  if (writeTechCols) {',
+        '    if (uuidCol && uuidCol <= writeCols) cur[uuidCol - 1] = safeUuid;',
+        '    if (updatedAtCol && updatedAtCol <= writeCols) cur[updatedAtCol - 1] = nowIso;',
+        '    if (syncSourceCol && syncSourceCol <= writeCols) cur[syncSourceCol - 1] = "DASHBOARD_SYNC";',
+        '  }',
+        '  sheet.getRange(targetRow, 1, 1, writeCols).setValues([cur.slice(0, writeCols)]);',
         '  return { row_number: targetRow, row_uuid: safeUuid, kode_kegiatan: kodeTarget, created: isNew };',
+        '}',
+        '',
+        'function batchUpsertChecklistRows(sheet, rows) {',
+        '  if (!sheet || !Array.isArray(rows) || rows.length === 0) return 0;',
+        '  const meta = ensureTechnicalColumnsAndGetMap(sheet, CONFIG.HEADER_ROW);',
+        '  const colMap = meta.colMap;',
+        '  const headers = meta.headers;',
+        '  const headerRow = meta.headerRow;',
+        '  const writeTechCols = CONFIG.WRITE_TECHNICAL_COLUMNS;',
+        '  const kodeCol = colMap["Kode Kegiatan"] || 1;',
+        '  const statusCol = colMap["Status Kepatuhan"] || 6;',
+        '  const riskCol = colMap["Tingkat Risiko"] || 7;',
+        '  const ketCol = colMap["Keterangan / Temuan Lapangan"] || 8;',
+        '  const uuidCol = colMap[CONFIG.COL_ROW_UUID];',
+        '  const updatedAtCol = colMap[CONFIG.COL_UPDATED_AT];',
+        '  const syncSourceCol = colMap[CONFIG.COL_SYNC_SOURCE];',
+        '  const dataStartRow = headerRow + 1;',
+        '  const lastRow = sheet.getLastRow();',
+        '  const baseCols = writeTechCols ? Math.max(meta.totalCols, 8) : 8;',
+        '  if (sheet.getMaxColumns() < baseCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), baseCols - sheet.getMaxColumns());',
+        '  const existingRowsCount = lastRow >= dataStartRow ? lastRow - dataStartRow + 1 : 0;',
+        '  let existingData = [];',
+        '  const existingKodeToOffset = {};',
+        '  const mergedRowOffsets = {};',
+        '  if (existingRowsCount > 0) {',
+        '    existingData = sheet.getRange(dataStartRow, 1, existingRowsCount, baseCols).getValues();',
+        '    for (let i = 0; i < existingData.length; i++) {',
+        '      const k = String(existingData[i][kodeCol - 1] || "").trim().toUpperCase();',
+        '      if (k) existingKodeToOffset[k] = i;',
+        '    }',
+        '    try {',
+        '      const mergedRanges = sheet.getRange(dataStartRow, 1, existingRowsCount, Math.min(8, baseCols)).getMergedRanges();',
+        '      for (let m = 0; m < mergedRanges.length; m++) {',
+        '        const mr = mergedRanges[m];',
+        '        for (let rr = mr.getRow(); rr < mr.getRow() + mr.getNumRows(); rr++) mergedRowOffsets[rr - dataStartRow] = true;',
+        '      }',
+        '    } catch (eMerge) {}',
+        '  }',
+        '  const masterMap = {};',
+        '  const masterList = getMasterChecklistItems();',
+        '  for (let i = 0; i < masterList.length; i++) masterMap[String(masterList[i][0] || "").trim().toUpperCase()] = masterList[i];',
+        '  const nowIso = new Date().toISOString();',
+        '  const appendedRows = [];',
+        '  const appendedKodeToIdx = {};',
+        '  const updatedOffsets = [];',
+        '  const updatedOffsetSet = {};',
+        '  let count = 0;',
+        '  for (let i = 0; i < rows.length; i++) {',
+        '    const r = rows[i];',
+        '    if (!r) continue;',
+        '    const kodeRaw = r["Kode Kegiatan"] !== undefined ? r["Kode Kegiatan"] : r.k;',
+        '    const kodeTarget = String(kodeRaw || "").trim().toUpperCase();',
+        '    if (!kodeTarget) continue;',
+        '    const statusVal = r["Status Kepatuhan"] !== undefined ? r["Status Kepatuhan"] : r.s;',
+        '    const riskVal = r["Tingkat Risiko"] !== undefined ? r["Tingkat Risiko"] : r.r;',
+        '    const ketVal = r["Keterangan / Temuan Lapangan"] !== undefined ? r["Keterangan / Temuan Lapangan"] : r.n;',
+        '    const uuidVal = String(r[CONFIG.COL_ROW_UUID] || r.u || "").trim() || Utilities.getUuid();',
+        '    if (Object.prototype.hasOwnProperty.call(existingKodeToOffset, kodeTarget)) {',
+        '      const offset = existingKodeToOffset[kodeTarget];',
+        '      if (mergedRowOffsets[offset]) continue;',
+        '      const rowArr = existingData[offset];',
+        '      headers.forEach(function(h, idx) {',
+        '        if (!h || idx >= baseCols || idx === statusCol - 1 || idx === riskCol - 1 || idx === ketCol - 1) return;',
+        '        if (Object.prototype.hasOwnProperty.call(r, h) && String(rowArr[idx] || "").trim() === "") rowArr[idx] = r[h];',
+        '      });',
+        '      if (statusVal !== undefined && statusVal !== null && statusVal !== "") rowArr[statusCol - 1] = statusVal;',
+        '      if (riskVal !== undefined && riskVal !== null && riskVal !== "") rowArr[riskCol - 1] = riskVal;',
+        '      if (ketVal !== undefined && ketVal !== null) rowArr[ketCol - 1] = ketVal;',
+        '      if (writeTechCols) {',
+        '        if (uuidCol && uuidCol <= baseCols) rowArr[uuidCol - 1] = uuidVal;',
+        '        if (updatedAtCol && updatedAtCol <= baseCols) rowArr[updatedAtCol - 1] = nowIso;',
+        '        if (syncSourceCol && syncSourceCol <= baseCols) rowArr[syncSourceCol - 1] = "DASHBOARD_SYNC";',
+        '      }',
+        '      if (!updatedOffsetSet[offset]) { updatedOffsetSet[offset] = true; updatedOffsets.push(offset); }',
+        '      count++;',
+        '    } else if (Object.prototype.hasOwnProperty.call(appendedKodeToIdx, kodeTarget)) {',
+        '      const tn = appendedRows[appendedKodeToIdx[kodeTarget]];',
+        '      if (statusVal !== undefined && statusVal !== null && statusVal !== "") tn[statusCol - 1] = statusVal;',
+        '      if (riskVal !== undefined && riskVal !== null && riskVal !== "") tn[riskCol - 1] = riskVal;',
+        '      if (ketVal !== undefined && ketVal !== null) tn[ketCol - 1] = ketVal;',
+        '    } else {',
+        '      const newArr = new Array(baseCols).fill("");',
+        '      const mItem = masterMap[kodeTarget];',
+        '      if (mItem) { for (let c = 0; c < Math.min(mItem.length, 8); c++) newArr[c] = mItem[c]; }',
+        '      else { newArr[kodeCol - 1] = String(kodeRaw).trim(); }',
+        '      headers.forEach(function(h, idx) {',
+        '        if (!h || idx >= baseCols) return;',
+        '        if (Object.prototype.hasOwnProperty.call(r, h) && r[h] !== undefined && r[h] !== null && r[h] !== "") newArr[idx] = r[h];',
+        '      });',
+        '      if (statusVal !== undefined && statusVal !== null && statusVal !== "") newArr[statusCol - 1] = statusVal;',
+        '      if (riskVal !== undefined && riskVal !== null && riskVal !== "") newArr[riskCol - 1] = riskVal;',
+        '      if (ketVal !== undefined && ketVal !== null) newArr[ketCol - 1] = ketVal;',
+        '      appendedKodeToIdx[kodeTarget] = appendedRows.length;',
+        '      appendedRows.push(newArr);',
+        '      count++;',
+        '    }',
+        '  }',
+        '  if (updatedOffsets.length > 0) {',
+        '    updatedOffsets.sort(function(a, b) { return a - b; });',
+        '    const isFGH = (statusCol === 6 && riskCol === 7 && ketCol === 8 && !writeTechCols);',
+        '    const flush = function(sOff, eOff) {',
+        '      const len = eOff - sOff + 1;',
+        '      if (isFGH) {',
+        '        const sub = [];',
+        '        for (let k = sOff; k <= eOff; k++) sub.push([existingData[k][5], existingData[k][6], existingData[k][7]]);',
+        '        sheet.getRange(dataStartRow + sOff, 6, len, 3).setValues(sub);',
+        '      } else {',
+        '        sheet.getRange(dataStartRow + sOff, 1, len, baseCols).setValues(existingData.slice(sOff, eOff + 1));',
+        '      }',
+        '    };',
+        '    let bs = updatedOffsets[0]; let be = bs;',
+        '    for (let u = 1; u < updatedOffsets.length; u++) {',
+        '      if (updatedOffsets[u] === be + 1) be = updatedOffsets[u];',
+        '      else { flush(bs, be); bs = updatedOffsets[u]; be = bs; }',
+        '    }',
+        '    flush(bs, be);',
+        '  }',
+        '  if (appendedRows.length > 0) {',
+        '    const aStart = Math.max(lastRow + 1, dataStartRow);',
+        '    if (sheet.getMaxRows() < aStart + appendedRows.length - 1) sheet.insertRowsAfter(sheet.getMaxRows(), aStart + appendedRows.length - 1 - sheet.getMaxRows());',
+        '    sheet.getRange(aStart, 1, appendedRows.length, baseCols).setValues(appendedRows);',
+        '    applyChecklistDataValidations(sheet, headerRow, colMap);',
+        '  }',
+        '  return count;',
         '}',
         '',
         'function deleteRowInSheet(sheet, rowUuid) {',
@@ -2932,7 +3147,7 @@
         '    } catch (err) { return formattedResponse({ success: false, message: err.message }, cb); }',
         '  }',
         '  if (action === "UPDATE_CHECKLIST_META") {',
-        '    if (params.api_secret !== CONFIG.API_SECRET) return formattedResponse({ success: false, message: "Unauthorized" }, cb);',
+        '    if (String(params.api_secret || "").trim() !== String(CONFIG.API_SECRET || "").trim()) return formattedResponse({ success: false, message: "Unauthorized" }, cb);',
         '    try {',
         '      const info = ensureAirportSpreadsheet(params.kode_bandara, params.nama_bandara);',
         '      const cS = SpreadsheetApp.openById(info.spreadsheetId).getSheetByName(CONFIG.SHEET_CHECKLIST);',
@@ -2941,7 +3156,21 @@
         '      return formattedResponse({ success: true, action: action, spreadsheetId: info.spreadsheetId, checklist_meta: m }, cb);',
         '    } catch (err) { return formattedResponse({ success: false, message: err.message }, cb); }',
         '  }',
-        '  return formattedResponse({ success: true, service: "Two-Way Sync 34 Bandara (Nataru 2026/2027)", status: "ONLINE", version: "2.3-full-two-way", capabilities: ["ENSURE_AIRPORT_SHEET", "GET_SNAPSHOT", "UPSERT_ROW", "BATCH_UPSERT_CHECKLIST", "UPDATE_CHECKLIST_META", "DELETE_ROW"], timestamp: new Date().toISOString() }, cb);',
+        '  if (action === "BATCH_UPSERT_CHECKLIST") {',
+        '    if (String(params.api_secret || "").trim() !== String(CONFIG.API_SECRET || "").trim()) return formattedResponse({ success: false, message: "Unauthorized: API Secret tidak cocok." }, cb);',
+        '    const lock = LockService.getScriptLock();',
+        '    try {',
+        '      if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) return formattedResponse({ success: false, message: "Server sibuk." }, cb);',
+        '      const info = ensureAirportSpreadsheet(params.kode_bandara, params.nama_bandara);',
+        '      const cS = SpreadsheetApp.openById(info.spreadsheetId).getSheetByName(CONFIG.SHEET_CHECKLIST);',
+        '      if (!cS) return formattedResponse({ success: false, message: "Tab Checklist Inspeksi tidak ditemukan." }, cb);',
+        '      const rows = params.rows_json ? JSON.parse(params.rows_json) : [];',
+        '      const count = batchUpsertChecklistRows(cS, Array.isArray(rows) ? rows : []);',
+        '      return formattedResponse({ success: true, action: action, spreadsheetId: info.spreadsheetId, updated_count: count }, cb);',
+        '    } catch (err) { return formattedResponse({ success: false, message: err.message }, cb); }',
+        '    finally { try { lock.releaseLock(); } catch (e) {} }',
+        '  }',
+        '  return formattedResponse({ success: true, service: "Two-Way Sync 34 Bandara (Nataru 2026/2027)", status: "ONLINE", version: "2.4-full-two-way", capabilities: ["ENSURE_AIRPORT_SHEET", "GET_SNAPSHOT", "UPSERT_ROW", "BATCH_UPSERT_CHECKLIST", "BATCH_GET_CHUNK", "UPDATE_CHECKLIST_META", "DELETE_ROW"], timestamp: new Date().toISOString() }, cb);',
         '}',
         '',
         'function doPost(e) {',
@@ -2949,7 +3178,7 @@
         '  try {',
         '    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) return jsonResponse({ success: false, message: "Server sibuk." });',
         '    const req = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : "{}");',
-        '    if (req.api_secret !== CONFIG.API_SECRET) return jsonResponse({ success: false, message: "Unauthorized: API Secret tidak cocok." });',
+        '    if (String(req.api_secret || "").trim() !== String(CONFIG.API_SECRET || "").trim()) return jsonResponse({ success: false, message: "Unauthorized: API Secret tidak cocok." });',
         '    const action = String(req.action || "").toUpperCase();',
         '    if (action === "ENSURE_AIRPORT_SHEET" || action === "GET_SNAPSHOT") {',
         '      const info = ensureAirportSpreadsheet(req.kode_bandara, req.nama_bandara);',
@@ -2977,8 +3206,7 @@
         '      if (!cS) return jsonResponse({ success: false, message: "Tab Checklist Inspeksi tidak ditemukan." });',
         '      const meta = req.meta ? setChecklistMeta(cS, req.meta) : getChecklistMeta(cS);',
         '      const rows = Array.isArray(req.rows) ? req.rows : [];',
-        '      let count = 0;',
-        '      for (let i = 0; i < rows.length; i++) { if (rows[i] && rows[i]["Kode Kegiatan"]) { upsertRowInSheet(cS, rows[i]["Row_UUID"] || "", rows[i]); count++; } }',
+        '      const count = batchUpsertChecklistRows(cS, rows);',
         '      return jsonResponse({ success: true, action: action, spreadsheetId: info.spreadsheetId, updated_count: count, checklist_meta: meta });',
         '    }',
         '    if (action === "UPSERT_ROW") {',
@@ -3032,10 +3260,13 @@
       try {
         const data = await callAppsScriptJsonp({ action: 'PING' }, 12000);
         const hasFullCap = data && Array.isArray(data.capabilities) && data.capabilities.indexOf('ENSURE_AIRPORT_SHEET') !== -1;
-        const isV2 = data && (hasFullCap || String(data.version || '').indexOf('2.') === 0);
-        if (data && data.status === 'ONLINE' && isV2) {
+        const hasBatchGet = data && Array.isArray(data.capabilities) && data.capabilities.indexOf('BATCH_GET_CHUNK') !== -1;
+        if (data && data.status === 'ONLINE' && hasFullCap && hasBatchGet) {
           resBox.className = 'rounded-xl p-3 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
-          resBox.textContent = 'ONLINE (Skrip Lengkap ' + (data.version || 'v2') + ') — Web App siap membuat & menyinkronkan 34 spreadsheet. Klik "Simpan & Hubungkan".';
+          resBox.textContent = 'ONLINE (Skrip Lengkap ' + (data.version || 'v2.4') + ') — Web App siap membuat & menyinkronkan 41 item Checklist serta 34 spreadsheet (POST & fallback JSONP). Klik "Simpan & Hubungkan".';
+        } else if (data && data.status === 'ONLINE' && hasFullCap) {
+          resBox.className = 'rounded-xl p-3 text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200';
+          resBox.textContent = 'PERINGATAN (' + (data.version || 'lama') + ') — Versi Code.gs ini kemungkinan masih memiliki bug submit/batch. Klik "Salin Script Code.gs" terbaru di bawah, tempel ke Code.gs Apps Script, lalu Deploy > Manage deployments > Edit > New version > Deploy.';
         } else if (data && data.status === 'ONLINE') {
           resBox.className = 'rounded-xl p-3 text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200';
           resBox.textContent = 'PERINGATAN — Web App merespons ONLINE tetapi masih memakai skrip versi singkat (belum punya fungsi pembuat Spreadsheet). Klik "Salin Script Code.gs" di bawah, tempel ke Apps Script, lalu Deploy > New deployment.';
