@@ -886,7 +886,6 @@ function exportSheetSnapshot(sheet, preferredHeaderRow) {
     const dataRange = sheet.getRange(dataStartRow, 1, numRows, readCols);
     const values = dataRange.getValues();
     const disp = dataRange.getDisplayValues();
-    // Ekstrak hyperlink dari kolom Eviden Temuan (CAP) jika tautan disematkan sebagai rich text / formula HYPERLINK
     const evidenIdx = !isChecklist ? headers.findIndex(function (h) { return normalizeHeaderKey(h).indexOf("eviden") !== -1; }) : -1;
     let evidenLinks = null;
     if (evidenIdx !== -1) {
@@ -1763,7 +1762,6 @@ function perbaikiStrukturSemuaBandara() {
         renderAirportBanner();
         addLog('SYS', 'PULL', 'Memulai sinkronisasi otomatis data asli dari Google Sheets (' + queue.length + ' bandara)...');
 
-        // Bersihkan data contoh awal hanya ketika belum pernah sinkron live di perangkat ini
         let clearedDummy = false;
         for (let i = 0; i < queue.length; i++) {
           const code = queue[i];
@@ -1837,7 +1835,6 @@ function perbaikiStrukturSemuaBandara() {
 
         setSyncing(true);
         try {
-          // Kirim metadata header terlebih dahulu
           await callAppsScriptJsonp({
             action: 'UPDATE_CHECKLIST_META',
             api_secret: state.apiSecret,
@@ -1851,7 +1848,6 @@ function perbaikiStrukturSemuaBandara() {
           state.dirtyMetaByAirport[code] = false;
           Storage.set('nataru_dirty_meta_v27', state.dirtyMetaByAirport);
 
-          // Kirim dalam chunk kecil (maks 8 item per JSONP GET) agar bebas limit panjang URL & bebas CORS
           const chunkSize = 8;
           let totalVerified = 0;
           const allConfirmedCodes = [];
@@ -2212,7 +2208,7 @@ function perbaikiStrukturSemuaBandara() {
         const tip = document.getElementById('chartTooltip');
         if (!tip) return;
         document.querySelectorAll('[data-tip]').forEach(function (el) {
-          el.onmouseenter = function (e) {
+          el.onmouseenter = function () {
             tip.textContent = el.getAttribute('data-tip');
             tip.style.display = 'block';
           };
@@ -2230,38 +2226,73 @@ function perbaikiStrukturSemuaBandara() {
         if (!bars.length) {
           return '<div class="h-56 flex items-center justify-center text-xs text-mut">Belum ada temuan CAP pada filter ini.</div>';
         }
-        const width = 560;
-        const height = 230;
-        const padL = 36, padR = 16, padT = 18, padB = 38;
-        const chartW = width - padL - padR;
+        const sorted = bars.slice().sort(function (a, b) {
+          const tA = a.aktif + a.selesai;
+          const tB = b.aktif + b.selesai;
+          if (tB !== tA) return tB - tA;
+          return a.code.localeCompare(b.code);
+        });
+
+        const minSlotW = 52;
+        const padL = 42, padR = 20, padT = 28, padB = 42;
+        const chartW = Math.max(900, sorted.length * minSlotW);
+        const width = chartW + padL + padR;
+        const height = 265;
         const chartH = height - padT - padB;
+
         let maxVal = 1;
-        bars.forEach(function (b) { maxVal = Math.max(maxVal, b.aktif, b.selesai); });
-        const stepW = chartW / bars.length;
-        const barW = Math.min(26, Math.max(10, stepW * 0.3));
+        sorted.forEach(function (b) { maxVal = Math.max(maxVal, b.aktif, b.selesai); });
+        const niceMax = Math.max(4, Math.ceil(maxVal / 4) * 4);
+        const stepW = chartW / sorted.length;
+        const barW = Math.min(18, Math.max(12, stepW * 0.34));
+        const gap = 3;
 
         let gridSvg = '';
         for (let g = 0; g <= 4; g++) {
-          const val = Math.round((maxVal * g) / 4);
-          const y = padT + chartH - (chartH * val) / maxVal;
-          gridSvg += '<line x1="' + padL + '" y1="' + y + '" x2="' + (width - padR) + '" y2="' + y + '" stroke="#e2e8f0" stroke-dasharray="3 3" />' +
-            '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" font-size="10" text-anchor="end" fill="#64748b">' + val + '</text>';
+          const val = Math.round((niceMax * g) / 4);
+          const y = padT + chartH - (chartH * val) / niceMax;
+          gridSvg +=
+            '<line x1="' + padL + '" y1="' + y + '" x2="' + (width - padR) + '" y2="' + y + '" stroke="' + (g === 0 ? '#cbd5e1' : '#e2e8f0') + '" ' + (g === 0 ? '' : 'stroke-dasharray="4 4"') + ' />' +
+            '<text x="' + (padL - 10) + '" y="' + (y + 4) + '" font-size="11" font-weight="600" text-anchor="end" fill="#64748b">' + val + '</text>';
         }
+
         let barsSvg = '';
-        bars.forEach(function (b, idx) {
+        sorted.forEach(function (b, idx) {
           const cx = padL + stepW * idx + stepW / 2;
-          const hA = (chartH * b.aktif) / maxVal;
-          const hS = (chartH * b.selesai) / maxVal;
+          const hA = (chartH * b.aktif) / niceMax;
+          const hS = (chartH * b.selesai) / niceMax;
+          const yA = padT + chartH - hA;
+          const yS = padT + chartH - hS;
+          const xA = cx - barW - gap / 2;
+          const xS = cx + gap / 2;
+          const total = b.aktif + b.selesai;
+
+          if (idx % 2 === 1) {
+            barsSvg += '<rect x="' + (padL + stepW * idx) + '" y="' + padT + '" width="' + stepW + '" height="' + chartH + '" fill="#f8fafc" fill-opacity="0.6" />';
+          }
+
           barsSvg +=
-            '<rect data-tip="' + b.code + ' — Aktif: ' + b.aktif + ' temuan" x="' + (cx - barW - 2) + '" y="' + (padT + chartH - hA) + '" width="' + barW + '" height="' + Math.max(hA, b.aktif ? 2 : 0) + '" rx="4" fill="#f59e0b" class="cursor-pointer transition-opacity hover:opacity-80" />' +
-            '<rect data-tip="' + b.code + ' — Selesai: ' + b.selesai + ' temuan" x="' + (cx + 2) + '" y="' + (padT + chartH - hS) + '" width="' + barW + '" height="' + Math.max(hS, b.selesai ? 2 : 0) + '" rx="4" fill="#10b981" class="cursor-pointer transition-opacity hover:opacity-80" />' +
-            '<text x="' + cx + '" y="' + (height - 16) + '" font-size="11" font-weight="700" text-anchor="middle" fill="#475569">' + b.code + '</text>';
+            '<rect data-tip="' + b.code + ' — Aktif: ' + b.aktif + ' | Selesai: ' + b.selesai + ' (Total: ' + total + ')" x="' + xA + '" y="' + (b.aktif ? yA : padT + chartH) + '" width="' + barW + '" height="' + Math.max(hA, b.aktif ? 3 : 0) + '" rx="4" fill="#f59e0b" class="cursor-pointer transition-opacity hover:opacity-80" />' +
+            (b.aktif > 0 ? '<text x="' + (xA + barW / 2) + '" y="' + (yA - 6) + '" font-size="10" font-weight="700" text-anchor="middle" fill="#b45309">' + b.aktif + '</text>' : '') +
+            '<rect data-tip="' + b.code + ' — Aktif: ' + b.aktif + ' | Selesai: ' + b.selesai + ' (Total: ' + total + ')" x="' + xS + '" y="' + (b.selesai ? yS : padT + chartH) + '" width="' + barW + '" height="' + Math.max(hS, b.selesai ? 3 : 0) + '" rx="4" fill="#10b981" class="cursor-pointer transition-opacity hover:opacity-80" />' +
+            (b.selesai > 0 ? '<text x="' + (xS + barW / 2) + '" y="' + (yS - 6) + '" font-size="10" font-weight="700" text-anchor="middle" fill="#047857">' + b.selesai + '</text>' : '') +
+            '<text x="' + cx + '" y="' + (height - 18) + '" font-size="11" font-weight="700" text-anchor="middle" fill="#334155">' + b.code + '</text>';
         });
-        return '<svg viewBox="0 0 ' + width + ' ' + height + '" class="w-full h-56">' + gridSvg + barsSvg + '</svg>' +
-          '<div class="flex justify-center gap-5 text-[11px] font-medium text-sec mt-1">' +
-            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-amber-500"></span>Temuan Aktif</span>' +
-            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-emerald-500"></span>Selesai (Closed)</span>' +
-          '</div>';
+
+        return (
+          '<div class="w-full overflow-x-auto pb-2">' +
+            '<svg viewBox="0 0 ' + width + ' ' + height + '" style="min-width:' + width + 'px" class="w-full h-[265px] block">' +
+              gridSvg + barsSvg +
+            '</svg>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-[11px] font-medium text-sec" style="border-color:var(--border-color)">' +
+            '<div class="flex items-center gap-4">' +
+              '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-amber-500"></span>Temuan Aktif</span>' +
+              '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-emerald-500"></span>Selesai (Closed)</span>' +
+            '</div>' +
+            '<span class="text-mut">Diurutkan dari total temuan tertinggi • Geser horizontal jika layar sempit</span>' +
+          '</div>'
+        );
       }
 
       function buildDonutChartSvg(counts) {
@@ -2355,48 +2386,56 @@ function perbaikiStrukturSemuaBandara() {
 
         container.innerHTML =
           '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">' +
-            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
-              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Kepatuhan Checklist</div>' +
-              '<div class="text-3xl font-extrabold text-main mt-2">' + compliancePct + '%</div>' +
-              '<div class="text-xs text-mut mt-1">' + totalAssessed + ' item dinilai dari ' + totalItemsAll + ' total item</div>' +
+            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
+              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Skor Kepatuhan Checklist</div>' +
+              '<div class="text-2xl font-extrabold text-main mt-1">' + compliancePct + '%</div>' +
+              '<div class="text-[11px] text-sec mt-1">' + totalAssessed + ' / ' + totalItemsAll + ' item dinilai</div>' +
             '</div>' +
-            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
+            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
               '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Total Temuan (CAP)</div>' +
-              '<div class="text-3xl font-extrabold text-main mt-2">' + totalCap + '</div>' +
-              '<div class="text-xs text-mut mt-1">' + (totalCap - closedCap - overdueCap) + ' Open / In Progress</div>' +
+              '<div class="text-2xl font-extrabold text-main mt-1">' + totalCap + '</div>' +
+              '<div class="text-[11px] text-sec mt-1">' + (totalCap - closedCap) + ' aktif • ' + closedCap + ' selesai</div>' +
             '</div>' +
-            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
-              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Temuan Overdue</div>' +
-              '<div class="text-3xl font-extrabold ' + (overdueCap > 0 ? 'text-red-600' : 'text-emerald-600') + ' mt-2">' + overdueCap + '</div>' +
-              '<div class="text-xs text-mut mt-1">Melewati batas target penyelesaian</div>' +
-            '</div>' +
-            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
+            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
               '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Penyelesaian CAP</div>' +
-              '<div class="text-3xl font-extrabold text-main mt-2">' + capPct + '%</div>' +
-              '<div class="text-xs text-mut mt-1">' + closedCap + ' dari ' + totalCap + ' temuan Closed</div>' +
+              '<div class="text-2xl font-extrabold text-emerald-600 mt-1">' + capPct + '%</div>' +
+              '<div class="text-[11px] text-sec mt-1">' + closedCap + ' dari ' + totalCap + ' temuan Closed</div>' +
+            '</div>' +
+            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
+              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Temuan Overdue</div>' +
+              '<div class="text-2xl font-extrabold ' + (overdueCap > 0 ? 'text-red-600' : 'text-emerald-600') + ' mt-1">' + overdueCap + '</div>' +
+              '<div class="text-[11px] text-sec mt-1">' + (overdueCap > 0 ? 'Perlu tindak lanjut segera' : 'Tidak ada CAP melewati target') + '</div>' +
             '</div>' +
           '</div>' +
 
-          '<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">' +
-            '<div class="lg:col-span-2 surface-card border rounded-2xl p-5 shadow-xs">' +
-              '<h2 class="text-sm font-bold text-main mb-3">Temuan Aktif vs Selesai per Bandara</h2>' +
-              buildBarChartSvg(bars) +
+          '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
+              '<div>' +
+                '<h2 class="text-sm sm:text-base font-bold text-main">Temuan Aktif vs Selesai per Bandara</h2>' +
+                '<p class="text-[11px] text-mut mt-0.5">Perbandingan beban temuan CAP aktif dan yang sudah ditutup pada ' + bars.length + ' bandara terdampak</p>' +
+              '</div>' +
+              '<div class="flex items-center gap-2 text-[11px] font-semibold">' +
+                '<span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Aktif: ' + (totalCap - closedCap) + '</span>' +
+                '<span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">Selesai: ' + closedCap + '</span>' +
+              '</div>' +
             '</div>' +
+            buildBarChartSvg(bars) +
+          '</div>' +
+
+          '<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">' +
             '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
               '<h2 class="text-sm font-bold text-main mb-3">Distribusi Status Penyelesaian CAP</h2>' +
               buildDonutChartSvg(statusCounts) +
             '</div>' +
-          '</div>' +
-
-          '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
-            '<div class="surface-card border rounded-2xl p-5 shadow-xs space-y-4">' +
+            '<div class="lg:col-span-2 surface-card border rounded-2xl p-5 shadow-xs space-y-4 flex flex-col justify-center">' +
               '<h2 class="text-sm font-bold text-main">Progres Pengisian per Aspek Checklist</h2>' +
               aspectBars +
             '</div>' +
-            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
-              '<h2 class="text-sm font-bold text-main mb-3">Ringkasan per Regional (Klik untuk Filter)</h2>' +
-              '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">' + regions + '</div>' +
-            '</div>' +
+          '</div>' +
+
+          '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
+            '<h2 class="text-sm font-bold text-main mb-3">Ringkasan per Regional (Klik untuk Filter)</h2>' +
+            '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">' + regions + '</div>' +
           '</div>';
 
         bindChartTooltips();
@@ -2472,13 +2511,11 @@ function perbaikiStrukturSemuaBandara() {
 
         container.innerHTML =
           '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
-            // Header Resmi Formulir (Navy)
             '<div class="bg-gradient-to-r from-[#0f2d52] to-[#1e4976] text-white px-5 py-4 text-center">' +
               '<div class="text-sm sm:text-base font-extrabold tracking-wide">FORMULIR CHECKLIST SAFETY ASSESSMENT BANDAR UDARA</div>' +
               '<div class="text-[11px] sm:text-xs font-medium opacity-90 mt-0.5">PERIODE ANGKUTAN UDARA NATAL 2026 DAN TAHUN BARU 2027</div>' +
             '</div>' +
 
-            // Metadata B4, B5, F4, F5 + Pilihan Bandara Formulir
             '<div class="p-4 border-b space-y-3" style="border-color:var(--border-color)">' +
               '<div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2 border-b" style="border-color:var(--border-color)">' +
                 '<div class="flex flex-wrap items-center gap-2">' +
@@ -2515,7 +2552,6 @@ function perbaikiStrukturSemuaBandara() {
               '</div>' +
             '</div>' +
 
-            // Tabel 8 Kolom Resmi
             '<div class="overflow-x-auto max-h-[68vh]">' +
               '<table class="checklist-table w-full text-left border-collapse">' +
                 '<thead class="bg-[#0f2d52] text-white text-[11px] uppercase">' +
@@ -2637,6 +2673,95 @@ function perbaikiStrukturSemuaBandara() {
           return (ap.code + ' ' + ap.name + ' regional ' + ap.region).toLowerCase().indexOf(q) !== -1;
         });
 
+        const icaoRows = [
+          { id: 'CAP-UUID-104', ap: 'DPS', kode: 'A.1.1', uraian: 'Indikasi hot spot terminal kabel SDP keberangkatan (Ruang Panel SCP Domestik)', status: 'In Progress (Target: 23 Des)', init: '4B (High)', initCls: 'st-high', impact: 'Kebakaran panel, arc flash, lumpuhnya pemeriksaan SCP', target: '2D (Low)', targetCls: 'st-low' },
+          { id: 'Checklist Only', ap: 'CGK', kode: 'B.1.1', uraian: 'Ravelling STA 750 Runway 33 & alligator crack Taxiway A', status: 'Belum di-CAP', init: '4B (High)', initCls: 'st-high', impact: 'FOD terisap mesin jet, kerusakan ban, penutupan runway', target: '2C (Low-Mod)', targetCls: 'st-low-mod' },
+          { id: 'CAP-UUID-103', ap: 'CGK', kode: 'A.1.3', uraian: 'Konduktor penyalur petir belum terkoneksi grounding (Atap Terminal 3 Barat)', status: 'Overdue (Target: 18 Des)', init: '3B (Mod-High)', initCls: 'st-mod-high', impact: 'Side-flash petir, kerusakan IT/elektronika terminal', target: '1D (Low)', targetCls: 'st-low' },
+          { id: 'CAP-UUID-101', ap: 'CGK', kode: 'A.1.1', uraian: 'Pintu panel outdoor lighting terbuka/rusak (Parkiran Mobil P10)', status: 'Open (Target: 22 Des)', init: '4C (Mod-High)', initCls: 'st-mod-high', impact: 'Sengatan listrik publik, intrusi air hujan memicu hubung singkat', target: '1D (Low)', targetCls: 'st-low' },
+          { id: 'CAP-UUID-102', ap: 'SUB', kode: 'A.2.1', uraian: 'Kebocoran dak beton atap gedung terminal (Kedatangan Domestik)', status: 'In Progress (Target: 24 Des)', init: '4C (Moderate)', initCls: 'st-moderate', impact: 'Penumpang terpeleset, pelapukan plafon & rembesan kabel', target: '2D (Low)', targetCls: 'st-low' },
+          { id: 'CAP-UUID-105', ap: 'UPG', kode: 'A.2.1', uraian: 'Talang air hujan koridor Gate 4 tersumbat sampah daun', status: 'Closed (19 Des)', init: '3D (Low-Mod)', initCls: 'st-low-mod', impact: 'Luapan air & genangan pemicu satwa (wildlife attractant)', target: '1E (Low)', targetCls: 'st-low' },
+          { id: 'GAP-SYS-01', ap: 'Nasional', kode: '30 Bandara', uraian: 'Belum tersedianya data terverifikasi & celah sinkronisasi Checklist → CAP', status: 'Open (Sistemik)', init: '4C (Mod-High)', initCls: 'st-mod-high', impact: 'Bahaya laten tidak terdeteksi manajemen pusat selama Nataru', target: '2D (Low)', targetCls: 'st-low' }
+        ];
+
+        const icaoTableHtml = icaoRows.map(function (r) {
+          return '<tr class="border-b hover:bg-slate-50/70 transition" style="border-color:var(--border-color)">' +
+            '<td class="px-3 py-2.5 align-top font-mono text-[11px] font-bold text-main whitespace-nowrap">' + escapeHtml(r.id) + '</td>' +
+            '<td class="px-3 py-2.5 align-top whitespace-nowrap"><span class="font-extrabold text-sky-700 text-xs">' + escapeHtml(r.ap) + '</span> <span class="text-[11px] font-mono text-mut">(' + escapeHtml(r.kode) + ')</span></td>' +
+            '<td class="px-3 py-2.5 align-top text-xs text-main min-w-[200px]">' + escapeHtml(r.uraian) + '</td>' +
+            '<td class="px-3 py-2.5 align-top text-[11px] font-semibold text-sec whitespace-nowrap">' + escapeHtml(r.status) + '</td>' +
+            '<td class="px-3 py-2.5 align-top whitespace-nowrap"><span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ' + r.initCls + '">' + escapeHtml(r.init) + '</span></td>' +
+            '<td class="px-3 py-2.5 align-top text-[11px] text-sec min-w-[180px]">' + escapeHtml(r.impact) + '</td>' +
+            '<td class="px-3 py-2.5 align-top whitespace-nowrap"><span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ' + r.targetCls + '">' + escapeHtml(r.target) + '</span></td>' +
+          '</tr>';
+        }).join('');
+
+        const kajianSectionHtml =
+          '<div class="space-y-4">' +
+            '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
+              '<div class="bg-gradient-to-r from-[#0f2d52] to-[#1e4976] text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">' +
+                '<div>' +
+                  '<h2 class="text-sm sm:text-base font-extrabold tracking-wide">Kajian Risiko Komprehensif &amp; Matriks Evaluasi ICAO Doc 9859</h2>' +
+                  '<p class="text-[11px] opacity-90 mt-0.5">Periode Nataru 2026/2027 • Acuan: CASR Part 139 (PM 95/2021), PR 21/2023, NFPA 70B, PUIL 2020, Permenaker 12/2015 &amp; 31/2015</p>' +
+                '</div>' +
+                '<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold shrink-0">Potret Data: 22 Des 2026</span>' +
+              '</div>' +
+              '<div class="p-4 space-y-4">' +
+                '<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">' +
+                  '<div class="p-3 rounded-xl border border-red-200 bg-red-50/70"><div class="font-extrabold text-red-800">2 Risiko Tinggi (High)</div><div class="text-[11px] text-red-700 mt-1">Hot spot SDP DPS (CAP-UUID-104) &amp; Ravelling/Crack CGK (B.1.1 belum di-CAP).</div></div>' +
+                  '<div class="p-3 rounded-xl border border-amber-200 bg-amber-50/70"><div class="font-extrabold text-amber-900">1 Overdue &amp; 1 Jatuh Tempo</div><div class="text-[11px] text-amber-800 mt-1">Penyalur petir T3 CGK overdue 4 hari; panel P10 CGK jatuh tempo hari ini.</div></div>' +
+                  '<div class="p-3 rounded-xl border border-sky-200 bg-sky-50/70"><div class="font-extrabold text-sky-900">Compounding Risk</div><div class="text-[11px] text-sky-800 mt-1">Beban puncak Nataru &amp; puncak musim hujan memperparah gangguan listrik &amp; airside.</div></div>' +
+                  '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50"><div class="font-extrabold text-slate-800">Risiko Blind Spot (30 Bandara)</div><div class="text-[11px] text-slate-600 mt-1">Diperlukan sinkronisasi harian Checklist → CAP agar tidak ada temuan kritis terlewat.</div></div>' +
+                '</div>' +
+                '<div class="overflow-x-auto border rounded-xl" style="border-color:var(--border-color)">' +
+                  '<table class="w-full text-left border-collapse">' +
+                    '<thead class="bg-[#0f2d52] text-white text-[10px] uppercase">' +
+                      '<tr>' +
+                        '<th class="px-3 py-2.5">ID / Sumber</th>' +
+                        '<th class="px-3 py-2.5">Bandara (Kode)</th>' +
+                        '<th class="px-3 py-2.5">Uraian Temuan &amp; Lokasi</th>' +
+                        '<th class="px-3 py-2.5">Status (22 Des)</th>' +
+                        '<th class="px-3 py-2.5">Risiko Awal</th>' +
+                        '<th class="px-3 py-2.5">Dampak Terburuk</th>' +
+                        '<th class="px-3 py-2.5">Target Sisa</th>' +
+                      '</tr>' +
+                    '</thead>' +
+                    '<tbody>' + icaoTableHtml + '</tbody>' +
+                  '</table>' +
+                '</div>' +
+                '<div class="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">' +
+                  '<div class="surface-subtle border rounded-xl p-3.5">' +
+                    '<div class="font-extrabold text-main mb-1.5">Tindakan Segera (0–48 Jam)</div>' +
+                    '<ul class="list-disc list-inside text-[11px] text-sec space-y-1">' +
+                      '<li>Registrasikan temuan <strong>B.1.1 CGK</strong> ke CAP &amp; tingkatkan frekuensi <em>FOD sweep</em>.</li>' +
+                      '<li>Verifikasi <em>thermography</em> ulang panel SDP <strong>DPS</strong> hingga &Delta;T &lt; 3&deg;C sebelum <em>Closed</em>.</li>' +
+                      '<li>Eksekusi koneksi &amp; uji tahanan grounding &le; 5 &Omega; di T3 Barat <strong>CGK</strong>.</li>' +
+                      '<li>Pasang penguncian &amp; barikade pengaman panel P10 <strong>CGK</strong> hari ini.</li>' +
+                    '</ul>' +
+                  '</div>' +
+                  '<div class="surface-subtle border rounded-xl p-3.5">' +
+                    '<div class="font-extrabold text-main mb-1.5">Tindakan Jangka Pendek (Nataru)</div>' +
+                    '<ul class="list-disc list-inside text-[11px] text-sec space-y-1">' +
+                      '<li>Tetapkan <em>cut-off</em> sinkronisasi harian untuk 30 bandara guna eliminasi <em>blind spot</em>.</li>' +
+                      '<li>Lakukan <em>pre-rain checklist</em> setiap pagi (drainase, talang, Genset/UPS, AFL/PAPI).</li>' +
+                      '<li>Pasang <em>wet floor signage</em> &amp; <em>drip tray</em> pada area kebocoran dak <strong>SUB</strong>.</li>' +
+                    '</ul>' +
+                  '</div>' +
+                  '<div class="surface-subtle border rounded-xl p-3.5">' +
+                    '<div class="font-extrabold text-main mb-1.5">Perbaikan Sistemik (2027+)</div>' +
+                    '<ul class="list-disc list-inside text-[11px] text-sec space-y-1">' +
+                      '<li>Otomatisasi alur <em>Checklist &rarr; CAP</em> untuk temuan risiko &ge; <em>Moderate</em>.</li>' +
+                      '<li>Jadwalkan survei formal <strong>PCI (ASTM D5340)</strong> untuk evaluasi struktural perkerasan.</li>' +
+                      '<li>Riksa uji K3 listrik &amp; petir tahunan bersama PJK3 resmi + audit termografi MDP/SDP.</li>' +
+                    '</ul>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="flex items-center justify-between pt-1">' +
+              '<h3 class="text-xs sm:text-sm font-extrabold text-main">Analisa Kondisi &amp; Kesiapan per Bandara (' + filtered.length + ')</h3>' +
+            '</div>' +
+          '</div>';
+
         const cards = filtered.map(function (ap) {
           const st = computeAirportStats(ap.code);
           const sInfo = state.airportSheets[ap.code] || {};
@@ -2681,7 +2806,7 @@ function perbaikiStrukturSemuaBandara() {
           '</div>';
         }).join('');
 
-        container.innerHTML = '<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">' + (cards || '<div class="col-span-full text-center py-10 text-xs text-mut">Bandara tidak ditemukan.</div>') + '</div>';
+        container.innerHTML = kajianSectionHtml + '<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">' + (cards || '<div class="col-span-full text-center py-10 text-xs text-mut">Bandara tidak ditemukan.</div>') + '</div>';
       }
 
       function renderSyncLogs() {
@@ -2877,7 +3002,6 @@ function perbaikiStrukturSemuaBandara() {
        * M. INISIALISASI DOM & EVENT LISTENERS
        * ================================================================ */
       function initApp() {
-        // Tab klik
         document.querySelectorAll('.nav-tab').forEach(function (btn) {
           btn.addEventListener('click', function () {
             state.activeTab = btn.getAttribute('data-tab');
@@ -2888,14 +3012,12 @@ function perbaikiStrukturSemuaBandara() {
           });
         });
 
-        // Tema
         document.getElementById('themeSelect').addEventListener('change', function (e) {
           state.theme = e.target.value;
           Storage.set('nataru_theme_v27', state.theme);
           renderAll();
         });
 
-        // Filter
         document.getElementById('filterRegion').addEventListener('change', function (e) {
           state.regionFilter = e.target.value;
           state.airportFilter = 'ALL';
@@ -2933,7 +3055,6 @@ function perbaikiStrukturSemuaBandara() {
           renderAll();
         });
 
-        // Header Buttons
         document.getElementById('btnOpenConfig').addEventListener('click', window.__openConfig);
         document.getElementById('btnSyncNow').addEventListener('click', function () {
           const targetCode = state.activeTab === 'checklist' ? state.checklistAirport : (state.airportFilter !== 'ALL' ? state.airportFilter : 'CGK');
@@ -2944,7 +3065,6 @@ function perbaikiStrukturSemuaBandara() {
           renderSyncLogs();
         });
 
-        // Modal Konfigurasi
         const closeConfig = function () { document.getElementById('configModal').classList.add('hidden'); };
         document.getElementById('btnCloseConfig').addEventListener('click', closeConfig);
         document.getElementById('btnCancelConfig').addEventListener('click', closeConfig);
@@ -2997,7 +3117,6 @@ function perbaikiStrukturSemuaBandara() {
           copyTextToClipboard(code, 'Script Code.gs lengkap (v2.7) berhasil disalin!');
         });
 
-        // Modal CAP
         const closeCap = function () { document.getElementById('capModal').classList.add('hidden'); };
         document.getElementById('btnAddCapTop').addEventListener('click', function () {
           state.editingCapId = null;
@@ -3038,7 +3157,6 @@ function perbaikiStrukturSemuaBandara() {
           syncCapUpsertRemote(item);
         });
 
-        // Modal Delete CAP
         const closeDel = function () { document.getElementById('deleteModal').classList.add('hidden'); state.deleteTargetId = null; };
         document.getElementById('btnCancelDelete').addEventListener('click', closeDel);
         document.getElementById('btnConfirmDelete').addEventListener('click', function () {
@@ -3054,7 +3172,6 @@ function perbaikiStrukturSemuaBandara() {
           }
         });
 
-        // Modal Lightbox Foto Eviden
         const lbModal = document.getElementById('evidenLightboxModal');
         const closeLb = function () {
           lbModal.classList.add('hidden');
@@ -3063,7 +3180,6 @@ function perbaikiStrukturSemuaBandara() {
         document.getElementById('btnCloseLightbox').addEventListener('click', closeLb);
         lbModal.addEventListener('click', function (e) { if (e.target === lbModal) closeLb(); });
 
-        // Render awal + cek koneksi + auto-load data asli dari sumber Google Sheets
         addLog('SYS', 'INIT', 'Dashboard siap (34 bandara, 41 item Checklist Inspeksi resmi, 3 banner A/B/C).');
         renderAll();
         setupAutoSyncTimer();
