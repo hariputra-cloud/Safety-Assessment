@@ -470,6 +470,28 @@
     </div>
   </div>
 
+  <!-- MODAL: LIGHTBOX PRATINJAU FOTO EVIDEN CAP -->
+  <div id="evidenLightboxModal" class="hidden fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="relative max-w-4xl w-full bg-slate-900 rounded-2xl border border-slate-700 overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div id="evidenLightboxTitle" class="text-xs sm:text-sm font-bold text-white truncate">Pratinjau Eviden Temuan</div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="evidenLightboxOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold">Buka Asli</a>
+          <button type="button" id="btnCloseLightbox" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer" aria-label="Tutup pratinjau">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-auto flex items-center justify-center bg-black/50 p-4 min-h-[260px]">
+        <img id="evidenLightboxImg" src="" alt="Foto Eviden Temuan" class="max-w-full max-h-[72vh] rounded-lg object-contain shadow-lg" />
+        <div id="evidenLightboxFallback" class="hidden text-center text-slate-300 text-xs space-y-2 p-6">
+          <div class="font-semibold">Pratinjau gambar tidak dapat dimuat langsung.</div>
+          <p class="text-slate-400">Pastikan file Google Drive disetel ke "Anyone with the link can view", atau klik tombol <strong>Buka Asli</strong> di kanan atas.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TEMPLATE LENGKAP GOOGLE APPS SCRIPT (Bebas error escaping string) -->
   <script type="text/plain" id="appsScriptTemplate">/**
  * Google Apps Script — Two-Way Sync 34 Bandara (PT Angkasa Pura Indonesia)
@@ -861,8 +883,27 @@ function exportSheetSnapshot(sheet, preferredHeaderRow) {
     const readCols = Math.min(Math.max(sheet.getLastColumn(), baseCols), sheet.getMaxColumns()); if (readCols < 1) return [];
     const headers = sheet.getRange(hRow, 1, 1, readCols).getValues()[0].map(normalizeCleanText);
     const numRows = lastRow - dataStartRow + 1;
-    const values = sheet.getRange(dataStartRow, 1, numRows, readCols).getValues();
-    const disp = sheet.getRange(dataStartRow, 1, numRows, readCols).getDisplayValues();
+    const dataRange = sheet.getRange(dataStartRow, 1, numRows, readCols);
+    const values = dataRange.getValues();
+    const disp = dataRange.getDisplayValues();
+    // Ekstrak hyperlink dari kolom Eviden Temuan (CAP) jika tautan disematkan sebagai rich text / formula HYPERLINK
+    const evidenIdx = !isChecklist ? headers.findIndex(function (h) { return normalizeHeaderKey(h).indexOf("eviden") !== -1; }) : -1;
+    let evidenLinks = null;
+    if (evidenIdx !== -1) {
+      try {
+        const eRng = sheet.getRange(dataStartRow, evidenIdx + 1, numRows, 1);
+        const rts = eRng.getRichTextValues();
+        const fms = eRng.getFormulas();
+        evidenLinks = rts.map(function (rowRt, rIdx) {
+          const rt = rowRt && rowRt[0];
+          const url = rt ? (rt.getLinkUrl() || "") : "";
+          if (url) return url;
+          const fm = fms && fms[rIdx] && fms[rIdx][0] ? String(fms[rIdx][0]) : "";
+          const m = fm.match(/HYPERLINK\(\s*"([^"]+)"/i);
+          return m ? m[1] : "";
+        });
+      } catch (eEv) { evidenLinks = null; }
+    }
     const bannerSet = {};
     if (isChecklist) {
       try { const mrs = sheet.getRange(dataStartRow, 1, numRows, Math.min(8, readCols)).getMergedRanges(); for (let m = 0; m < mrs.length; m++) { if (mrs[m].getNumColumns() < 3) continue; for (let rr = mrs[m].getRow(); rr < mrs[m].getRow() + mrs[m].getNumRows(); rr++) bannerSet[rr - dataStartRow] = true; } } catch (eM) {}
@@ -874,6 +915,7 @@ function exportSheetSnapshot(sheet, preferredHeaderRow) {
       if (!values[i].some(function (v) { return normalizeCleanText(v) !== ""; })) continue;
       if (isChecklist) { const kv = normalizeCleanText(disp[i][kIdx]); if (!kv || isChecklistSectionBannerText(kv)) continue; }
       const obj = rowToObject(headers, values[i]); if (isChecklist) obj["_sheet_row"] = dataStartRow + i;
+      if (evidenLinks && evidenLinks[i]) obj["Eviden URL"] = evidenLinks[i];
       out.push(obj);
     }
     return out;
@@ -1349,6 +1391,8 @@ function perbaikiStrukturSemuaBandara() {
         connCaps: [],
         isSyncing: false,
         autoSyncTimer: null,
+        hasLiveSync: Storage.get('nataru_has_live_sync_v28', false),
+        liveSyncProgress: { active: false, done: 0, total: 0, current: '' },
         // Map kode bandara -> { spreadsheetId, spreadsheetUrl, fileName, loaded, loading, error }
         airportSheets: Storage.get('nataru_airport_sheets_v27', {
           CGK: {
@@ -1366,7 +1410,7 @@ function perbaikiStrukturSemuaBandara() {
         dirtyCodesByAirport: Storage.get('nataru_dirty_codes_v27', {}),
         dirtyMetaByAirport: Storage.get('nataru_dirty_meta_v27', {}),
         // Daftar temuan CAP
-        capList: Storage.get('nataru_cap_v27', INITIAL_CAP),
+        capList: Storage.get('nataru_cap_v27', Storage.get('nataru_has_live_sync_v28', false) ? [] : INITIAL_CAP),
         // Log sinkronisasi
         syncLogs: [],
         editingCapId: null,
@@ -1506,6 +1550,33 @@ function perbaikiStrukturSemuaBandara() {
         if (s === 'tidak sesuai' || s === 'high' || s === 'overdue') return 'st-tidak';
         if (s === 'in progress') return 'st-progress';
         return 'st-belum';
+      }
+
+      /* Helper Ekstraksi & Thumbnail URL Foto Eviden (Mendukung Google Drive & URL Gambar) */
+      function extractGoogleDriveId(url) {
+        const s = String(url || '').trim();
+        const m1 = s.match(/\/file\/d\/([a-zA-Z0-9_-]{15,})/);
+        if (m1) return m1[1];
+        const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+        if (m2) return m2[1];
+        const m3 = s.match(/\/d\/([a-zA-Z0-9_-]{15,})/);
+        if (m3) return m3[1];
+        return '';
+      }
+      function parseEvidenMedia(rawText, extraUrl) {
+        const combined = [String(extraUrl || '').trim(), String(rawText || '').trim()].filter(Boolean).join(' ');
+        const urlMatch = combined.match(/https?:\/\/[^\s,;"'<>]+/i);
+        const url = urlMatch ? urlMatch[0] : '';
+        const driveId = url ? extractGoogleDriveId(url) : '';
+        const isDirectImage = url ? /\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?.*)?$/i.test(url) : false;
+        const thumbUrl = driveId
+          ? ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(driveId) + '&sz=w400')
+          : (isDirectImage ? url : '');
+        const fullUrl = driveId
+          ? ('https://drive.google.com/uc?export=view&id=' + encodeURIComponent(driveId))
+          : url;
+        const label = String(rawText || '').trim() || (url ? (driveId ? 'Foto Google Drive' : 'Link Eviden') : '-');
+        return { url: url, fullUrl: fullUrl, thumbUrl: thumbUrl, driveId: driveId, isImage: Boolean(thumbUrl), label: label };
       }
 
       /* ================================================================
@@ -1658,6 +1729,7 @@ function perbaikiStrukturSemuaBandara() {
               kodeKegiatan: String(normalizeFieldFromSheetRow(r, ['Kode Kegiatan']) || '').trim(),
               uraianTemuan: String(normalizeFieldFromSheetRow(r, ['Uraian Temuan / Hazard', 'Uraian Temuan']) || '').trim(),
               evidenTemuan: String(normalizeFieldFromSheetRow(r, ['Eviden Temuan']) || '').trim(),
+              evidenUrl: String(normalizeFieldFromSheetRow(r, ['Eviden URL', 'Link Eviden', 'Link Foto']) || '').trim(),
               areaLokasi: String(normalizeFieldFromSheetRow(r, ['Area / Lokasi', 'Area']) || '').trim(),
               tingkatRisiko: String(normalizeFieldFromSheetRow(r, ['Tingkat Risiko']) || 'Moderate').trim(),
               rencanaTindakLanjut: String(normalizeFieldFromSheetRow(r, ['Rencana Tindak Lanjut / Mitigasi', 'Rencana Tindak Lanjut']) || '').trim(),
@@ -1672,6 +1744,56 @@ function perbaikiStrukturSemuaBandara() {
             Storage.set('nataru_cap_v27', state.capList);
           }
         }
+        state.hasLiveSync = true;
+        Storage.set('nataru_has_live_sync_v28', true);
+      }
+
+      async function autoSyncAllAirportsFromSource() {
+        if (state.liveSyncProgress.active) return;
+        const priority = ['CGK', 'SUB', 'DPS', 'UPG', 'BPN', 'YIA', 'KNO', 'HLP'];
+        const queue = [];
+        priority.forEach(function (c) {
+          if (AIRPORTS_34.some(function (a) { return a.code === c; }) && queue.indexOf(c) === -1) queue.push(c);
+        });
+        AIRPORTS_34.forEach(function (a) {
+          if (queue.indexOf(a.code) === -1) queue.push(a.code);
+        });
+
+        state.liveSyncProgress = { active: true, done: 0, total: queue.length, current: queue[0] || '' };
+        renderAirportBanner();
+        addLog('SYS', 'PULL', 'Memulai sinkronisasi otomatis data asli dari Google Sheets (' + queue.length + ' bandara)...');
+
+        // Bersihkan data contoh awal hanya ketika belum pernah sinkron live di perangkat ini
+        let clearedDummy = false;
+        for (let i = 0; i < queue.length; i++) {
+          const code = queue[i];
+          state.liveSyncProgress.current = code;
+          state.liveSyncProgress.done = i;
+          renderAirportBanner();
+          try {
+            const data = await callAppsScriptJsonp({
+              action: 'GET_SNAPSHOT',
+              api_secret: state.apiSecret,
+              kode_bandara: code,
+              nama_bandara: getAirportObj(code).name
+            }, 20000);
+            if (data && data.success !== false) {
+              if (!clearedDummy && !Storage.get('nataru_has_live_sync_v28', false)) {
+                state.capList = [];
+                clearedDummy = true;
+              }
+              mergeSnapshotIntoAirport(code, data);
+              if (i % 3 === 0 || i === queue.length - 1 || (data.cap && data.cap.length > 0)) {
+                renderAll();
+              }
+            }
+          } catch (err) {
+            // Abaikan satu bandara yang gagal agar antrean tetap lanjut
+          }
+        }
+        state.liveSyncProgress = { active: false, done: queue.length, total: queue.length, current: '' };
+        addLog('SYS', 'PULL', 'Sinkronisasi otomatis selesai (' + state.capList.length + ' total temuan CAP dimuat).');
+        renderAll();
       }
 
       async function loadAirportFromSheets(code, showNotice) {
@@ -2009,6 +2131,13 @@ function perbaikiStrukturSemuaBandara() {
           const connectedCount = Object.keys(state.airportSheets).filter(function (k) {
             return state.airportSheets[k] && isRealSpreadsheetId(state.airportSheets[k].spreadsheetId);
           }).length;
+          const syncProg = state.liveSyncProgress;
+          const syncProgressHtml = syncProg && syncProg.active
+            ? '<div class="mt-2 flex items-center gap-2">' +
+                '<div class="flex-1 max-w-xs h-2 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-sky-600 transition-all" style="width:' + Math.round((syncProg.done / Math.max(syncProg.total, 1)) * 100) + '%"></div></div>' +
+                '<span class="text-[11px] font-semibold text-sky-700">Menarik data live: ' + syncProg.current + ' (' + syncProg.done + '/' + syncProg.total + ')</span>' +
+              '</div>'
+            : '';
           box.innerHTML =
             '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
               '<div class="flex items-center gap-3">' +
@@ -2017,10 +2146,12 @@ function perbaikiStrukturSemuaBandara() {
                 '</div>' +
                 '<div>' +
                   '<div class="text-xs sm:text-sm font-bold text-main">Tampilan Konsolidasi Nasional — 34 Bandara (Regional I–VI)</div>' +
-                  '<div class="text-[11px] text-mut mt-0.5">' + connectedCount + ' spreadsheet bandara memiliki ID Google Drive aktif. Pilih satu bandara untuk membuka tautan spreadsheet atau mengisi Checklist Inspeksi.</div>' +
+                  '<div class="text-[11px] text-mut mt-0.5">' + connectedCount + ' spreadsheet bandara memiliki ID Google Drive aktif. Data disinkronkan otomatis dari sumber Google Sheets.</div>' +
+                  syncProgressHtml +
                 '</div>' +
               '</div>' +
               '<div class="flex flex-wrap gap-2">' +
+                '<button type="button" onclick="window.__syncAllLive()" class="px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-semibold cursor-pointer">Tarik Semua 34 Bandara</button>' +
                 '<button type="button" onclick="window.__openChecklistFor(\'CGK\')" class="px-3.5 py-2 rounded-xl btn-accent text-xs font-semibold cursor-pointer">Buka Form CGK</button>' +
                 '<button type="button" onclick="window.__openConfig()" class="px-3.5 py-2 rounded-xl border surface-subtle text-sec text-xs font-semibold cursor-pointer">Atur Web App Sync</button>' +
               '</div>' +
@@ -2416,6 +2547,22 @@ function perbaikiStrukturSemuaBandara() {
           const stOpts = ['Open', 'In Progress', 'Closed', 'Overdue'].map(function (o) {
             return '<option value="' + o + '"' + (c.statusPenyelesaian === o ? ' selected' : '') + '>' + o + '</option>';
           }).join('');
+          const media = parseEvidenMedia(c.evidenTemuan, c.evidenUrl);
+          const evidenCellHtml = media.isImage
+            ? '<div class="flex flex-col items-start gap-1.5">' +
+                '<button type="button" onclick="window.__previewEviden(\'' + escapeHtml(media.fullUrl || media.thumbUrl) + '\',\'' + escapeHtml(media.url) + '\',\'' + escapeHtml(c.airport + ' ' + c.kodeKegiatan) + '\')" class="group relative w-16 h-12 rounded-lg overflow-hidden border border-slate-300 bg-slate-100 cursor-pointer shrink-0">' +
+                  '<img src="' + escapeHtml(media.thumbUrl) + '" alt="Foto ' + escapeHtml(c.kodeKegiatan) + '" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition" onerror="this.style.display=\'none\';this.nextElementSibling.classList.remove(\'hidden\');" />' +
+                  '<div class="hidden w-full h-full flex items-center justify-center text-[9px] font-bold text-slate-500 bg-slate-100">Foto</div>' +
+                '</button>' +
+                '<a href="' + escapeHtml(media.url) + '" target="_blank" rel="noopener noreferrer" class="text-[10px] font-semibold text-sky-600 hover:underline inline-flex items-center gap-0.5 whitespace-nowrap">Buka Foto ↗</a>' +
+              '</div>'
+            : (media.url
+              ? '<a href="' + escapeHtml(media.url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-semibold whitespace-nowrap">' +
+                  '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>' +
+                  'Link Eviden' +
+                '</a>'
+              : '<span class="inline-flex items-center px-2 py-1 rounded-md surface-subtle border text-[10px] font-semibold text-mut whitespace-nowrap">' + escapeHtml(media.label || '-') + '</span>');
+
           return '<tr class="border-b hover:bg-slate-50/70 transition" style="border-color:var(--border-color)">' +
             '<td class="px-4 py-3 align-top whitespace-nowrap">' +
               '<div class="font-extrabold text-sky-700 text-xs">' + escapeHtml(c.airport) + '</div>' +
@@ -2424,8 +2571,9 @@ function perbaikiStrukturSemuaBandara() {
             '</td>' +
             '<td class="px-4 py-3 align-top max-w-xs">' +
               '<div class="text-xs font-semibold text-main">' + escapeHtml(c.uraianTemuan) + '</div>' +
-              '<div class="text-[11px] text-mut mt-1"><strong>Area:</strong> ' + escapeHtml(c.areaLokasi || '-') + ' • <strong>Eviden:</strong> ' + escapeHtml(c.evidenTemuan || '-') + '</div>' +
+              '<div class="text-[11px] text-mut mt-1"><strong>Area:</strong> ' + escapeHtml(c.areaLokasi || '-') + '</div>' +
             '</td>' +
+            '<td class="px-3 py-3 align-top whitespace-nowrap">' + evidenCellHtml + '</td>' +
             '<td class="px-4 py-3 align-top whitespace-nowrap"><span class="inline-block text-[11px] font-bold px-2.5 py-1 rounded-full border ' + getBadgeClass(c.tingkatRisiko) + '">' + escapeHtml(c.tingkatRisiko) + '</span></td>' +
             '<td class="px-4 py-3 align-top text-xs text-sec max-w-xs">' + escapeHtml(c.rencanaTindakLanjut || '-') + '</td>' +
             '<td class="px-4 py-3 align-top text-xs whitespace-nowrap">' +
@@ -2462,6 +2610,7 @@ function perbaikiStrukturSemuaBandara() {
                   '<tr>' +
                     '<th class="px-4 py-3">Bandara / Kode</th>' +
                     '<th class="px-4 py-3">Uraian Temuan / Area</th>' +
+                    '<th class="px-3 py-3">Foto / Eviden</th>' +
                     '<th class="px-4 py-3">Tingkat Risiko</th>' +
                     '<th class="px-4 py-3">Rencana Tindak Lanjut</th>' +
                     '<th class="px-4 py-3">Unit PIC &amp; Target</th>' +
@@ -2470,7 +2619,7 @@ function perbaikiStrukturSemuaBandara() {
                   '</tr>' +
                 '</thead>' +
                 '<tbody>' +
-                  (rowsHtml || '<tr><td colspan="7" class="px-4 py-10 text-center text-xs text-mut">Tidak ada data temuan CAP sesuai filter.</td></tr>') +
+                  (rowsHtml || '<tr><td colspan="8" class="px-4 py-10 text-center text-xs text-mut">Tidak ada data temuan CAP sesuai filter.</td></tr>') +
                 '</tbody>' +
               '</table>' +
             '</div>' +
@@ -2617,6 +2766,27 @@ function perbaikiStrukturSemuaBandara() {
       };
       window.__loadAirport = function (code) {
         loadAirportFromSheets(code, true);
+      };
+      window.__syncAllLive = function () {
+        autoSyncAllAirportsFromSource();
+      };
+      window.__previewEviden = function (imgUrl, openUrl, titleText) {
+        const modal = document.getElementById('evidenLightboxModal');
+        const img = document.getElementById('evidenLightboxImg');
+        const fb = document.getElementById('evidenLightboxFallback');
+        const title = document.getElementById('evidenLightboxTitle');
+        const link = document.getElementById('evidenLightboxOpenLink');
+        if (!modal || !img) return;
+        title.textContent = 'Eviden Temuan — ' + (titleText || '');
+        link.href = openUrl || imgUrl || '#';
+        fb.classList.add('hidden');
+        img.classList.remove('hidden');
+        img.onerror = function () {
+          img.classList.add('hidden');
+          fb.classList.remove('hidden');
+        };
+        img.src = imgUrl;
+        modal.classList.remove('hidden');
       };
       window.__repairLayout = function (code) {
         repairAirportLayoutRemote(code);
@@ -2884,11 +3054,24 @@ function perbaikiStrukturSemuaBandara() {
           }
         });
 
-        // Render awal + cek koneksi non-blocking
+        // Modal Lightbox Foto Eviden
+        const lbModal = document.getElementById('evidenLightboxModal');
+        const closeLb = function () {
+          lbModal.classList.add('hidden');
+          document.getElementById('evidenLightboxImg').src = '';
+        };
+        document.getElementById('btnCloseLightbox').addEventListener('click', closeLb);
+        lbModal.addEventListener('click', function (e) { if (e.target === lbModal) closeLb(); });
+
+        // Render awal + cek koneksi + auto-load data asli dari sumber Google Sheets
         addLog('SYS', 'INIT', 'Dashboard siap (34 bandara, 41 item Checklist Inspeksi resmi, 3 banner A/B/C).');
         renderAll();
         setupAutoSyncTimer();
-        pingWebApp(false);
+        pingWebApp(false).then(function (pingData) {
+          if (pingData && pingData.status === 'ONLINE') {
+            autoSyncAllAirportsFromSource();
+          }
+        });
       }
 
       if (document.readyState === 'loading') {
