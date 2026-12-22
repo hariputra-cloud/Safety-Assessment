@@ -1238,138 +1238,15 @@ function perbaikiStrukturSemuaBandara() {
       'use strict';
 
       /* ================================================================
-       * D. KONEKSI JSONP + FETCH FALLBACK KE GOOGLE APPS SCRIPT
+       * A. ERROR BOUNDARY & SAFE STORAGE
        * ================================================================ */
-      function setSyncing(flag) {
-        state.isSyncing = Boolean(flag);
-        const icon = document.getElementById('syncNowIcon');
-        if (icon) icon.classList.toggle('animate-spin', state.isSyncing);
-        updateConnBadge();
-      }
-
-      function buildAppsScriptUrl(params) {
-        const baseUrl = String(state.webAppUrl || '').trim();
-        const qs = Object.keys(params || {}).map(function (k) {
-          return encodeURIComponent(k) + '=' + encodeURIComponent(params[k] === undefined || params[k] === null ? '' : String(params[k]));
-        });
-        qs.push('_t=' + Date.now());
-        return baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + qs.join('&');
-      }
-
-      function callAppsScriptFetch(params, timeoutMs) {
-        const baseUrl = String(state.webAppUrl || '').trim();
-        if (!baseUrl || baseUrl.indexOf('/exec') === -1) {
-          return Promise.reject(new Error('URL Web App (/exec) belum valid.'));
+      function showGlobalError(msg) {
+        const banner = document.getElementById('globalErrorBanner');
+        const text = document.getElementById('globalErrorMessage');
+        if (banner && text) {
+          text.textContent = String(msg || 'Terjadi kesalahan tak terduga.');
+          banner.classList.remove('hidden');
         }
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 22000) : null;
-        const url = buildAppsScriptUrl(params);
-        return fetch(url, {
-          method: 'GET',
-          mode: 'cors',
-          redirect: 'follow',
-          credentials: 'omit',
-          cache: 'no-store',
-          signal: controller ? controller.signal : undefined
-        }).then(function (res) {
-          if (timer) clearTimeout(timer);
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return res.json();
-        }).catch(function (err) {
-          if (timer) clearTimeout(timer);
-          throw err;
-        });
-      }
-
-      function callAppsScriptJsonpRaw(params, timeoutMs) {
-        return new Promise(function (resolve, reject) {
-          const baseUrl = String(state.webAppUrl || '').trim();
-          if (!baseUrl || baseUrl.indexOf('/exec') === -1) {
-            return reject(new Error('URL Web App (/exec) belum valid.'));
-          }
-          const cbName = '__gs_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
-          const script = document.createElement('script');
-          let done = false;
-
-          const cleanup = function () {
-            if (script.parentNode) script.parentNode.removeChild(script);
-            try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-          };
-
-          const timer = setTimeout(function () {
-            if (done) return;
-            done = true;
-            cleanup();
-            reject(new Error('Timeout koneksi Web App Google Apps Script.'));
-          }, timeoutMs || 22000);
-
-          window[cbName] = function (data) {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            cleanup();
-            resolve(data);
-          };
-
-          const qs = Object.keys(params || {}).map(function (k) {
-            return encodeURIComponent(k) + '=' + encodeURIComponent(params[k] === undefined || params[k] === null ? '' : String(params[k]));
-          });
-          qs.push('callback=' + encodeURIComponent(cbName));
-          qs.push('_t=' + Date.now());
-          script.src = baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + qs.join('&');
-          script.onerror = function () {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            cleanup();
-            reject(new Error('Gagal memuat Web App (cek URL /exec & Access: Anyone).'));
-          };
-          document.head.appendChild(script);
-        });
-      }
-
-      // Gunakan Fetch CORS lebih dulu (lebih andal di browser HP), lalu fallback ke JSONP
-      async function callAppsScriptJsonp(params, timeoutMs) {
-        const t = Math.max(timeoutMs || 22000, 18000);
-        try {
-          return await callAppsScriptFetch(params, t);
-        } catch (fetchErr) {
-          return await callAppsScriptJsonpRaw(params, t);
-        }
-      }
-
-      async function pingWebApp(showToastFlag) {
-        const maxAttempts = 2;
-        let lastErr = null;
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-          try {
-            const data = await callAppsScriptJsonp({ action: 'PING' }, 20000);
-            if (data && data.status === 'ONLINE') {
-              const caps = Array.isArray(data.capabilities) ? data.capabilities : [];
-              const isFull = caps.indexOf('REPAIR_CHECKLIST_LAYOUT') !== -1 && caps.indexOf('VERIFY_READBACK') !== -1;
-              state.connStatus = isFull ? 'online' : 'outdated';
-              state.connVersion = data.version || '';
-              state.connCaps = caps;
-              updateConnBadge();
-              if (showToastFlag) {
-                showToast('Web App ONLINE (' + (state.connVersion || 'v2.7') + ').', isFull ? 'success' : 'warning');
-              }
-              return data;
-            }
-            throw new Error('Respons PING tidak valid.');
-          } catch (err) {
-            lastErr = err;
-            if (attempt < maxAttempts) {
-              await new Promise(function (r) { setTimeout(r, 1500); });
-            }
-          }
-        }
-        state.connStatus = 'offline';
-        state.connVersion = '';
-        updateConnBadge();
-        if (showToastFlag && lastErr) showToast('Web App offline: ' + lastErr.message, 'warning');
-        return null;
-      }
       }
       window.addEventListener('error', function (ev) {
         showGlobalError(ev.message || 'Runtime error');
@@ -3931,18 +3808,6 @@ function perbaikiStrukturSemuaBandara() {
        * M. INISIALISASI DOM & EVENT LISTENERS
        * ================================================================ */
       function initApp() {
-        // Dukung konfigurasi otomatis via parameter URL (?webapp=...&secret=...) jika link dibagikan
-        try {
-          const urlParams = new URLSearchParams(window.location.search);
-          const qpUrl = urlParams.get('webapp') || urlParams.get('url');
-          const qpSecret = urlParams.get('secret');
-          if (qpUrl && qpUrl.indexOf('/exec') !== -1) {
-            state.webAppUrl = qpUrl.trim();
-            if (qpSecret) state.apiSecret = qpSecret.trim();
-            Storage.set('nataru_sync_cfg_v27', { webAppUrl: state.webAppUrl, apiSecret: state.apiSecret, autoSync: state.autoSync });
-          }
-        } catch (eQp) {}
-
         document.querySelectorAll('.nav-tab').forEach(function (btn) {
           btn.addEventListener('click', function () {
             state.activeTab = btn.getAttribute('data-tab');
@@ -4133,9 +3998,6 @@ function perbaikiStrukturSemuaBandara() {
         setupAutoSyncTimer();
         pingWebApp(false).then(function (pingData) {
           if (pingData && pingData.status === 'ONLINE') {
-            autoSyncAllAirportsFromSource();
-          } else {
-            // Tetap coba tarik snapshot sekali agar perangkat baru tidak tertahan di Mode Lokal
             autoSyncAllAirportsFromSource();
           }
         });
