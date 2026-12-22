@@ -494,6 +494,43 @@
     </div>
   </div>
 
+  <!-- MODAL: POP-UP CARD DETAIL TEMUAN PROFIL RISIKO & CAP -->
+  <div id="riskDetailModal" class="hidden fixed inset-0 z-[55] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="surface-card rounded-2xl border max-w-4xl w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <!-- Header Modal -->
+      <div class="bg-gradient-to-r from-[#0f2d52] to-[#1e4976] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="riskDetailTitle" class="text-sm sm:text-base font-extrabold tracking-wide">Detail Temuan</h3>
+            <span id="riskDetailCountBadge" class="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">0 item</span>
+          </div>
+          <p id="riskDetailSubtitle" class="text-[11px] opacity-90 mt-0.5">Menampilkan rincian temuan berdasarkan filter aktif</p>
+        </div>
+        <button type="button" id="btnCloseRiskDetail" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0" aria-label="Tutup detail temuan">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Toolbar Pencarian di dalam Pop-up -->
+      <div class="px-5 py-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 surface-subtle" style="border-color: var(--border-color);">
+        <div class="relative w-full sm:w-80">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="riskDetailSearch" type="text" placeholder="Cari bandara, kode, uraian, area, PIC..." class="w-full text-xs rounded-xl border border-slate-300 pl-9 pr-3 py-2 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div id="riskDetailMetaInfo" class="text-[11px] font-semibold text-mut"></div>
+      </div>
+
+      <!-- Daftar Card Detail Temuan -->
+      <div id="riskDetailBody" class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1 bg-slate-50/50"></div>
+
+      <!-- Footer Modal -->
+      <div class="px-5 py-3 border-t flex items-center justify-between gap-2 shrink-0" style="border-color: var(--border-color);">
+        <span class="text-[11px] text-mut hidden sm:inline">Tip: Klik tombol aksi pada kartu untuk membuka langsung di tab Checklist atau mengedit CAP.</span>
+        <button type="button" id="btnCloseRiskDetailBottom" class="px-4 py-2 rounded-xl border surface-subtle text-sec text-xs font-semibold cursor-pointer ml-auto">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TEMPLATE LENGKAP GOOGLE APPS SCRIPT (Bebas error escaping string) -->
   <script type="text/plain" id="appsScriptTemplate">/**
  * Google Apps Script — Two-Way Sync 34 Bandara (PT Angkasa Pura Indonesia)
@@ -1952,8 +1989,8 @@ function perbaikiStrukturSemuaBandara() {
             'Unit PIC': c.unitPic,
             'Target Selesai': c.targetSelesai,
             'Status Penyelesaian': c.statusPenyelesaian
-        };
-      });
+          };
+        });
 
         // Sheet tambahan: Rekap per Area & Profil Risiko untuk seluruh 34 bandara
         const allCodes = AIRPORTS_34.map(function (a) { return a.code; });
@@ -2767,22 +2804,32 @@ function perbaikiStrukturSemuaBandara() {
         '</tr>';
 
         const riskRekapBodyHtml = detailed.riskRows.map(function (r) {
+          const mkCellBtn = function (val, srcType, colorCls) {
+            if (!val) {
+              return '<span class="inline-flex items-center justify-center min-w-[36px] px-2.5 py-1 rounded-lg text-xs text-slate-400">0</span>';
+            }
+            return '<button type="button" onclick="window.__openRiskDetail(\'' + escapeHtml(r.risk) + '\',\'' + escapeHtml(srcType) + '\')" title="Klik untuk melihat ' + val + ' detail temuan" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold border border-transparent hover:border-sky-300 hover:bg-sky-50 hover:shadow-xs transition cursor-pointer underline decoration-dotted underline-offset-2 ' + colorCls + '">' + val + '</button>';
+          };
           return '<tr class="border-b hover:bg-slate-50/70 transition" style="border-color:var(--border-color)">' +
-            '<td class="px-4 py-2.5 text-xs font-bold text-main whitespace-nowrap"><span class="inline-block px-2 py-0.5 rounded-full border text-[11px] ' + getBadgeClass(r.risk) + '">' + escapeHtml(r.risk) + '</span></td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-bold text-main">' + r.checklistTemuan + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold text-amber-700">' + r.capOpen + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold text-blue-700">' + r.capInProgress + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold text-emerald-700">' + r.capClosed + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold ' + (r.capOverdue > 0 ? 'text-red-600' : 'text-mut') + '">' + r.capOverdue + '</td>' +
+            '<td class="px-4 py-2.5 text-xs font-bold text-main whitespace-nowrap">' +
+              '<button type="button" onclick="window.__openRiskDetail(\'' + escapeHtml(r.risk) + '\',\'ALL\')" title="Lihat semua temuan risiko ' + escapeHtml(r.risk) + '" class="inline-block px-2.5 py-0.5 rounded-full border text-[11px] hover:opacity-85 hover:shadow-xs transition cursor-pointer ' + getBadgeClass(r.risk) + '">' + escapeHtml(r.risk) + '</button>' +
+            '</td>' +
+            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.checklistTemuan, 'checklist', 'text-main') + '</td>' +
+            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capOpen, 'Open', 'text-amber-700') + '</td>' +
+            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capInProgress, 'In Progress', 'text-blue-700') + '</td>' +
+            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capClosed, 'Closed', 'text-emerald-700') + '</td>' +
+            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capOverdue, 'Overdue', 'text-red-600') + '</td>' +
           '</tr>';
         }).join('') +
         '<tr class="bg-[#dbe5f1]/70 font-extrabold border-t-2 border-[#0f2d52]/20">' +
-          '<td class="px-4 py-2.5 text-xs text-[#0f2d52]">' + escapeHtml(detailed.riskTotal.risk) + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-[#0f2d52]">' + detailed.riskTotal.checklistTemuan + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-amber-800">' + detailed.riskTotal.capOpen + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-blue-800">' + detailed.riskTotal.capInProgress + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-emerald-800">' + detailed.riskTotal.capClosed + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-red-800">' + detailed.riskTotal.capOverdue + '</td>' +
+          '<td class="px-4 py-2.5 text-xs text-[#0f2d52]">' +
+            '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'ALL\')" class="hover:underline cursor-pointer">' + escapeHtml(detailed.riskTotal.risk) + '</button>' +
+          '</td>' +
+          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.checklistTemuan ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'checklist\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-[#0f2d52] hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.checklistTemuan + '</button>' : '<span class="text-xs text-[#0f2d52]">0</span>') + '</td>' +
+          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capOpen ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'Open\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-amber-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capOpen + '</button>' : '<span class="text-xs text-amber-800">0</span>') + '</td>' +
+          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capInProgress ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'In Progress\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-blue-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capInProgress + '</button>' : '<span class="text-xs text-blue-800">0</span>') + '</td>' +
+          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capClosed ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'Closed\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-emerald-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capClosed + '</button>' : '<span class="text-xs text-emerald-800">0</span>') + '</td>' +
+          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capOverdue ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'Overdue\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-red-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capOverdue + '</button>' : '<span class="text-xs text-red-800">0</span>') + '</td>' +
         '</tr>';
 
         const sMode = state.summaryTableMode || 'bandara';
@@ -2948,7 +2995,7 @@ function perbaikiStrukturSemuaBandara() {
             '<div class="px-5 py-4 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-3" style="border-color:var(--border-color)">' +
               '<div>' +
                 '<h2 class="text-sm sm:text-base font-bold text-main">Tabel Summary Data (Korporasi, Regional &amp; Per Bandara)</h2>' +
-                '<p class="text-[11px] text-mut mt-0.5">Klik baris bandara/regional untuk memfilter. Tombol Download Excel menghasilkan file <strong>.xlsx</strong> berisi 4 sheet lengkap.</p>' +
+                '<p class="text-[11px] text-mut mt-0.5">Klik baris bandara/regional untuk memfilter. Tombol Download Excel menghasilkan file <strong>.xlsx</strong> berisi 6 sheet lengkap.</p>' +
               '</div>' +
               '<div class="flex flex-wrap items-center gap-2">' +
                 '<div class="flex items-center gap-1.5">' +
@@ -2996,7 +3043,10 @@ function perbaikiStrukturSemuaBandara() {
 
           '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
             '<div class="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-2" style="border-color:var(--border-color)">' +
-              '<h2 class="text-xs sm:text-sm font-extrabold text-main uppercase tracking-wide">2. Profil Risiko Temuan &amp; Progres Tindak Lanjut (CAP)</h2>' +
+              '<div>' +
+                '<h2 class="text-xs sm:text-sm font-extrabold text-main uppercase tracking-wide">2. Profil Risiko Temuan &amp; Progres Tindak Lanjut (CAP)</h2>' +
+                '<p class="text-[11px] text-mut mt-0.5">Klik angka atau label kategori risiko untuk membuka pop-up card detail temuan.</p>' +
+              '</div>' +
               '<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full surface-subtle border text-sec">' + escapeHtml(detailScopeLabel) + '</span>' +
             '</div>' +
             '<div class="overflow-x-auto">' +
@@ -3458,6 +3508,177 @@ function perbaikiStrukturSemuaBandara() {
       window.__exportSummaryExcel = function () {
         exportSummaryToExcel();
       };
+
+      /* State & Renderer Pop-up Card Detail Temuan dari Tabel Profil Risiko & CAP */
+      let activeRiskDetail = { risk: 'ALL', source: 'ALL', items: [], scopeLabel: '' };
+      function normalizeRiskCategoryKey(raw) {
+        const s = String(raw || '').toLowerCase().trim();
+        if (s === 'high') return 'High';
+        if (s === 'moderate to high') return 'Moderate to High';
+        if (s === 'moderate') return 'Moderate';
+        if (s === 'low to moderate') return 'Low to Moderate';
+        return 'Low';
+      }
+
+      window.__renderRiskDetailCards = function () {
+        const body = document.getElementById('riskDetailBody');
+        const metaInfo = document.getElementById('riskDetailMetaInfo');
+        const searchEl = document.getElementById('riskDetailSearch');
+        const q = searchEl ? searchEl.value.toLowerCase().trim() : '';
+        if (!body) return;
+
+        const filtered = activeRiskDetail.items.filter(function (entry) {
+          if (!q) return true;
+          const hay = entry.searchText.toLowerCase();
+          return hay.indexOf(q) !== -1;
+        });
+
+        if (metaInfo) {
+          metaInfo.textContent = 'Menampilkan ' + filtered.length + ' dari ' + activeRiskDetail.items.length + ' temuan';
+        }
+
+        if (!filtered.length) {
+          body.innerHTML = '<div class="text-center py-10 text-xs text-mut surface-card border rounded-xl">Tidak ada detail temuan yang sesuai dengan pencarian.</div>';
+          return;
+        }
+
+        body.innerHTML = filtered.map(function (entry) {
+          if (entry.kind === 'checklist') {
+            const it = entry.data;
+            const ap = getAirportObj(entry.airport);
+            return '<div class="surface-card border rounded-xl p-4 shadow-xs hover:border-sky-300 transition space-y-2.5">' +
+              '<div class="flex flex-wrap items-start justify-between gap-2">' +
+                '<div class="flex flex-wrap items-center gap-1.5">' +
+                  '<span class="px-2 py-0.5 rounded-md bg-[#0f2d52] text-white text-[11px] font-extrabold">' + escapeHtml(ap.code) + '</span>' +
+                  '<span class="text-[11px] font-semibold text-mut">Reg ' + escapeHtml(ap.region) + ' • ' + escapeHtml(ap.name) + '</span>' +
+                  '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-bold border border-slate-200">' + escapeHtml(it.kode) + '</span>' +
+                '</div>' +
+                '<div class="flex flex-wrap items-center gap-1.5">' +
+                  '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(it.status) + '">' + escapeHtml(it.status) + '</span>' +
+                  '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(it.risiko) + '">' + escapeHtml(it.risiko) + '</span>' +
+                  '<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">Checklist</span>' +
+                '</div>' +
+              '</div>' +
+              '<div>' +
+                '<div class="text-xs font-extrabold text-main">' + escapeHtml(it.kegiatan) + '</div>' +
+                '<div class="text-[11px] text-mut mt-0.5">' + escapeHtml(it.kelompok) + '</div>' +
+              '</div>' +
+              '<div class="surface-subtle border rounded-lg p-3 text-xs text-sec leading-relaxed">' +
+                '<span class="font-bold text-main">Temuan / Keterangan Lapangan: </span>' + escapeHtml(it.keterangan || 'Belum ada keterangan tertulis pada checklist.') +
+              '</div>' +
+              '<div class="flex items-center justify-between gap-2 pt-1">' +
+                '<span class="text-[10px] text-mut italic truncate max-w-[65%]">Standar: ' + escapeHtml(it.kriteria) + '</span>' +
+                '<button type="button" onclick="document.getElementById(\'riskDetailModal\').classList.add(\'hidden\');window.__openChecklistFor(\'' + escapeHtml(ap.code) + '\')" class="px-3 py-1.5 rounded-lg btn-accent text-[11px] font-semibold cursor-pointer shrink-0">Buka Checklist ' + escapeHtml(ap.code) + '</button>' +
+              '</div>' +
+            '</div>';
+          }
+
+          const c = entry.data;
+          const ap = getAirportObj(c.airport);
+          const media = parseEvidenMedia(c.evidenTemuan, c.evidenUrl);
+          const evidenHtml = media.isImage
+            ? '<button type="button" onclick="window.__previewEviden(\'' + escapeHtml(media.fullUrl || media.thumbUrl) + '\',\'' + escapeHtml(media.url) + '\',\'' + escapeHtml(c.airport + ' ' + c.kodeKegiatan) + '\')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-semibold cursor-pointer">' +
+                '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>' +
+                'Lihat Foto Eviden' +
+              '</button>'
+            : (media.url
+              ? '<a href="' + escapeHtml(media.url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-semibold">Buka Link Eviden ↗</a>'
+              : '<span class="text-[11px] text-mut">Eviden: ' + escapeHtml(media.label || '-') + '</span>');
+
+          return '<div class="surface-card border rounded-xl p-4 shadow-xs hover:border-sky-300 transition space-y-2.5">' +
+            '<div class="flex flex-wrap items-start justify-between gap-2">' +
+              '<div class="flex flex-wrap items-center gap-1.5">' +
+                '<span class="px-2 py-0.5 rounded-md bg-[#0f2d52] text-white text-[11px] font-extrabold">' + escapeHtml(ap.code) + '</span>' +
+                '<span class="text-[11px] font-semibold text-mut">Reg ' + escapeHtml(ap.region) + ' • ' + escapeHtml(ap.name) + '</span>' +
+                '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-mono text-[11px] font-bold border border-emerald-200">' + escapeHtml(c.kodeKegiatan || '-') + '</span>' +
+                '<span class="text-[10px] font-mono text-mut">' + escapeHtml(c.id) + '</span>' +
+              '</div>' +
+              '<div class="flex flex-wrap items-center gap-1.5">' +
+                '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(c.statusPenyelesaian) + '">' + escapeHtml(c.statusPenyelesaian) + '</span>' +
+                '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(c.tingkatRisiko) + '">' + escapeHtml(c.tingkatRisiko) + '</span>' +
+                '<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">CAP</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="text-xs font-bold text-main leading-relaxed">' + escapeHtml(c.uraianTemuan || '-') + '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">' +
+              '<div class="surface-subtle border rounded-lg px-3 py-2"><span class="font-bold text-mut uppercase text-[10px] block">Area / Lokasi Spesifik</span><span class="text-main font-semibold">' + escapeHtml(c.areaLokasi || '-') + '</span></div>' +
+              '<div class="surface-subtle border rounded-lg px-3 py-2"><span class="font-bold text-mut uppercase text-[10px] block">Unit PIC &amp; Target Selesai</span><span class="text-main font-semibold">' + escapeHtml(c.unitPic || '-') + '</span> <span class="text-mut">• Target: ' + escapeHtml(c.targetSelesai || '-') + '</span></div>' +
+            '</div>' +
+            '<div class="surface-subtle border rounded-lg p-3 text-xs text-sec leading-relaxed">' +
+              '<span class="font-bold text-main">Rencana Tindak Lanjut / Mitigasi: </span>' + escapeHtml(c.rencanaTindakLanjut || '-') +
+            '</div>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
+              '<div>' + evidenHtml + '</div>' +
+              '<div class="flex items-center gap-1.5">' +
+                '<button type="button" onclick="window.__editCap(\'' + escapeHtml(c.id) + '\')" class="px-3 py-1.5 rounded-lg border surface-subtle text-sec hover:text-sky-600 text-[11px] font-semibold cursor-pointer">Edit CAP</button>' +
+                '<button type="button" onclick="document.getElementById(\'riskDetailModal\').classList.add(\'hidden\');state.airportFilter=\'' + escapeHtml(ap.code) + '\';state.activeTab=\'cap\';renderAll();" class="px-3 py-1.5 rounded-lg btn-accent text-[11px] font-semibold cursor-pointer">Buka Tab CAP</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      };
+
+      window.__openRiskDetail = function (riskCategory, sourceType) {
+        const aps = state.airportFilter !== 'ALL' ? [getAirportObj(state.airportFilter)] : getFilteredAirports();
+        const codeSet = {};
+        aps.forEach(function (a) { codeSet[a.code] = true; });
+        const scopeLabel = state.airportFilter !== 'ALL'
+          ? (state.airportFilter + ' — ' + getAirportObj(state.airportFilter).name)
+          : (state.regionFilter !== 'ALL' ? ('Regional ' + state.regionFilter + ' (' + aps.length + ' Bandara)') : 'Korporasi (34 Bandara)');
+
+        const items = [];
+        const matchRisk = function (val) {
+          return riskCategory === 'ALL' || normalizeRiskCategoryKey(val) === riskCategory;
+        };
+
+        if (sourceType === 'checklist' || sourceType === 'ALL') {
+          aps.forEach(function (ap) {
+            getAirportChecklist(ap.code).forEach(function (it) {
+              const st = String(it.status || '').toLowerCase().trim();
+              if ((st === 'sebagian sesuai' || st === 'tidak sesuai') && matchRisk(it.risiko)) {
+                items.push({
+                  kind: 'checklist',
+                  airport: ap.code,
+                  data: it,
+                  searchText: [ap.code, ap.name, it.kode, it.kelompok, it.kegiatan, it.keterangan, it.status, it.risiko].join(' ')
+                });
+              }
+            });
+          });
+        }
+
+        if (sourceType !== 'checklist') {
+          state.capList.forEach(function (c) {
+            if (!codeSet[c.airport]) return;
+            if (!matchRisk(c.tingkatRisiko)) return;
+            if (sourceType !== 'ALL' && String(c.statusPenyelesaian || '').toLowerCase().trim() !== String(sourceType).toLowerCase().trim()) return;
+            const ap = getAirportObj(c.airport);
+            items.push({
+              kind: 'cap',
+              airport: c.airport,
+              data: c,
+              searchText: [c.airport, ap.name, c.id, c.kodeKegiatan, c.uraianTemuan, c.areaLokasi, c.rencanaTindakLanjut, c.unitPic, c.statusPenyelesaian, c.tingkatRisiko].join(' ')
+            });
+          });
+        }
+
+        activeRiskDetail = { risk: riskCategory, source: sourceType, items: items, scopeLabel: scopeLabel };
+
+        const riskLabel = riskCategory === 'ALL' ? 'Semua Kategori Risiko' : ('Risiko ' + riskCategory);
+        const sourceLabel = sourceType === 'checklist'
+          ? 'Temuan Checklist'
+          : (sourceType === 'ALL' ? 'Semua Temuan (Checklist & CAP)' : ('Status CAP: ' + sourceType));
+
+        document.getElementById('riskDetailTitle').textContent = riskLabel + ' — ' + sourceLabel;
+        document.getElementById('riskDetailSubtitle').textContent = 'Cakupan: ' + scopeLabel;
+        document.getElementById('riskDetailCountBadge').textContent = items.length + ' temuan';
+        const sInput = document.getElementById('riskDetailSearch');
+        if (sInput) sInput.value = '';
+
+        window.__renderRiskDetailCards();
+        document.getElementById('riskDetailModal').classList.remove('hidden');
+      };
+
       window.__openChecklistFor = function (code) {
         state.checklistAirport = code;
         state.airportFilter = code;
@@ -3764,6 +3985,13 @@ function perbaikiStrukturSemuaBandara() {
         };
         document.getElementById('btnCloseLightbox').addEventListener('click', closeLb);
         lbModal.addEventListener('click', function (e) { if (e.target === lbModal) closeLb(); });
+
+        const rdModal = document.getElementById('riskDetailModal');
+        const closeRd = function () { rdModal.classList.add('hidden'); };
+        document.getElementById('btnCloseRiskDetail').addEventListener('click', closeRd);
+        document.getElementById('btnCloseRiskDetailBottom').addEventListener('click', closeRd);
+        rdModal.addEventListener('click', function (e) { if (e.target === rdModal) closeRd(); });
+        document.getElementById('riskDetailSearch').addEventListener('input', window.__renderRiskDetailCards);
 
         addLog('SYS', 'INIT', 'Dashboard siap (34 bandara, 41 item Checklist Inspeksi resmi, 3 banner A/B/C).');
         renderAll();
