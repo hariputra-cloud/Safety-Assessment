@@ -1513,6 +1513,7 @@ function perbaikiStrukturSemuaBandara() {
         connStatus: 'checking',
         connVersion: '',
         connCaps: [],
+        lastConnError: '',
         isSyncing: false,
         hasLiveSync: Storage.get('nataru_has_live_sync_v28', false),
         liveSyncProgress: { active: false, done: 0, total: 0, current: '' },
@@ -1723,13 +1724,14 @@ function perbaikiStrukturSemuaBandara() {
               state.connStatus = isFull ? 'online' : 'outdated';
               state.connVersion = data.version || '';
               state.connCaps = caps;
+              state.lastConnError = '';
               updateConnBadge();
               if (showToastFlag) {
                 showToast('Web App ONLINE (' + (state.connVersion || 'v2.7') + ').', isFull ? 'success' : 'warning');
               }
               return data;
             }
-            throw new Error('Respons PING tidak valid.');
+            throw new Error('Respons PING tidak valid (kemungkinan Web App belum diset Access: Anyone).');
           } catch (err) {
             lastErr = err;
             if (attempt < maxAttempts) {
@@ -1739,7 +1741,10 @@ function perbaikiStrukturSemuaBandara() {
         }
         state.connStatus = 'offline';
         state.connVersion = '';
+        state.lastConnError = lastErr ? lastErr.message : 'Gagal terhubung ke Web App.';
+        addLog('SYS', 'ERROR', 'Koneksi Web App gagal: ' + state.lastConnError);
         updateConnBadge();
+        renderAirportBanner();
         if (showToastFlag && lastErr) showToast('Web App offline: ' + lastErr.message, 'warning');
         return null;
       }
@@ -2261,6 +2266,9 @@ function perbaikiStrukturSemuaBandara() {
               nama_bandara: getAirportObj(code).name
             }, 20000);
             if (data && data.success !== false) {
+              // Pastikan status header langsung berubah ONLINE bila tarik data berhasil
+              state.connStatus = 'online';
+              state.lastConnError = '';
               if (!clearedDummy && !Storage.get('nataru_has_live_sync_v28', false)) {
                 state.capList = [];
                 clearedDummy = true;
@@ -2271,7 +2279,7 @@ function perbaikiStrukturSemuaBandara() {
               }
             }
           } catch (err) {
-            // Abaikan satu bandara yang gagal agar antrean tetap lanjut
+            if (!state.lastConnError) state.lastConnError = err.message;
           }
         }
         state.liveSyncProgress = { active: false, done: queue.length, total: queue.length, current: '' };
@@ -2610,6 +2618,9 @@ function perbaikiStrukturSemuaBandara() {
                 '<div>' +
                   '<div class="text-xs sm:text-sm font-bold text-main">Tampilan Konsolidasi Nasional — 34 Bandara (Regional I–VI)</div>' +
                   '<div class="text-[11px] text-mut mt-0.5">' + connectedCount + ' spreadsheet bandara memiliki ID Google Drive aktif. Data disinkronkan otomatis dari sumber Google Sheets.</div>' +
+                  (state.connStatus === 'offline' && state.lastConnError
+                    ? '<div class="mt-1.5 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">Detail kendala: ' + escapeHtml(state.lastConnError) + '</div>'
+                    : '') +
                   syncProgressHtml +
                 '</div>' +
               '</div>' +
