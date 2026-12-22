@@ -6,8 +6,6 @@
   <title>Dashboard Monitoring Safety Assessment 34 Bandara — Nataru 2026/2027</title>
   <!-- Tailwind CSS CDN untuk layout responsif modern -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- SheetJS (xlsx) untuk ekspor Excel .xlsx multi-sheet -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <!-- Font Inter untuk keterbacaan optimal -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -494,43 +492,6 @@
     </div>
   </div>
 
-  <!-- MODAL: POP-UP CARD DETAIL TEMUAN PROFIL RISIKO & CAP -->
-  <div id="riskDetailModal" class="hidden fixed inset-0 z-[55] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-    <div class="surface-card rounded-2xl border max-w-4xl w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-      <!-- Header Modal -->
-      <div class="bg-gradient-to-r from-[#0f2d52] to-[#1e4976] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 id="riskDetailTitle" class="text-sm sm:text-base font-extrabold tracking-wide">Detail Temuan</h3>
-            <span id="riskDetailCountBadge" class="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">0 item</span>
-          </div>
-          <p id="riskDetailSubtitle" class="text-[11px] opacity-90 mt-0.5">Menampilkan rincian temuan berdasarkan filter aktif</p>
-        </div>
-        <button type="button" id="btnCloseRiskDetail" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0" aria-label="Tutup detail temuan">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-
-      <!-- Toolbar Pencarian di dalam Pop-up -->
-      <div class="px-5 py-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 surface-subtle" style="border-color: var(--border-color);">
-        <div class="relative w-full sm:w-80">
-          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="riskDetailSearch" type="text" placeholder="Cari bandara, kode, uraian, area, PIC..." class="w-full text-xs rounded-xl border border-slate-300 pl-9 pr-3 py-2 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500" />
-        </div>
-        <div id="riskDetailMetaInfo" class="text-[11px] font-semibold text-mut"></div>
-      </div>
-
-      <!-- Daftar Card Detail Temuan -->
-      <div id="riskDetailBody" class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1 bg-slate-50/50"></div>
-
-      <!-- Footer Modal -->
-      <div class="px-5 py-3 border-t flex items-center justify-between gap-2 shrink-0" style="border-color: var(--border-color);">
-        <span class="text-[11px] text-mut hidden sm:inline">Tip: Klik tombol aksi pada kartu untuk membuka langsung di tab Checklist atau mengedit CAP.</span>
-        <button type="button" id="btnCloseRiskDetailBottom" class="px-4 py-2 rounded-xl border surface-subtle text-sec text-xs font-semibold cursor-pointer ml-auto">Tutup</button>
-      </div>
-    </div>
-  </div>
-
   <!-- TEMPLATE LENGKAP GOOGLE APPS SCRIPT (Bebas error escaping string) -->
   <script type="text/plain" id="appsScriptTemplate">/**
  * Google Apps Script — Two-Way Sync 34 Bandara (PT Angkasa Pura Indonesia)
@@ -925,6 +886,7 @@ function exportSheetSnapshot(sheet, preferredHeaderRow) {
     const dataRange = sheet.getRange(dataStartRow, 1, numRows, readCols);
     const values = dataRange.getValues();
     const disp = dataRange.getDisplayValues();
+    // Ekstrak hyperlink dari kolom Eviden Temuan (CAP) jika tautan disematkan sebagai rich text / formula HYPERLINK
     const evidenIdx = !isChecklist ? headers.findIndex(function (h) { return normalizeHeaderKey(h).indexOf("eviden") !== -1; }) : -1;
     let evidenLinks = null;
     if (evidenIdx !== -1) {
@@ -1238,13 +1200,13 @@ function perbaikiStrukturSemuaBandara() {
       'use strict';
 
       /* ================================================================
-       * A. ERROR BOUNDARY GLOBAL & STORAGE HELPER
+       * A. ERROR BOUNDARY & SAFE STORAGE
        * ================================================================ */
       function showGlobalError(msg) {
         const banner = document.getElementById('globalErrorBanner');
-        const msgEl = document.getElementById('globalErrorMessage');
-        if (banner && msgEl) {
-          msgEl.textContent = String(msg || 'Terjadi kesalahan skrip yang tidak terduga.');
+        const text = document.getElementById('globalErrorMessage');
+        if (banner && text) {
+          text.textContent = String(msg || 'Terjadi kesalahan tak terduga.');
           banner.classList.remove('hidden');
         }
       }
@@ -1257,26 +1219,267 @@ function perbaikiStrukturSemuaBandara() {
       });
 
       const Storage = {
-        get: function (key, fallback) {
+        get: function (k, fallback) {
           try {
-            const raw = window.localStorage.getItem(key);
-            return raw ? JSON.parse(raw) : fallback;
-          } catch (e) {
-            return fallback;
-          }
+            const raw = window.localStorage.getItem(k);
+            return raw === null ? fallback : JSON.parse(raw);
+          } catch (e) { return fallback; }
         },
-        set: function (key, val) {
-          try {
-            window.localStorage.setItem(key, JSON.stringify(val));
-          } catch (e) {}
+        set: function (k, val) {
+          try { window.localStorage.setItem(k, JSON.stringify(val)); } catch (e) {}
         }
       };
 
-      function nowTime() {
-        const d = new Date();
-        return d.toTimeString().slice(0, 8);
+      /* ================================================================
+       * B. DATA MASTER 34 BANDARA & 41 ITEM CHECKLIST RESMI
+       * ================================================================ */
+      const DEFAULT_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxUkUmQpXZt8lc22tay5Z7AKiAapb7nj7Ie8bGH5MvgtobhttACRwcpuwKTvvSulgXJ/exec';
+      const DEFAULT_API_SECRET = 'NATARU-2026-AMAN';
+
+      const AIRPORTS_34 = [
+        // Regional I (4)
+        { code: 'HLP', name: 'Halim Perdanakusuma (Jakarta)', region: 'I', refSheetId: '' },
+        { code: 'BDO', name: 'Husein Sastranegara (Bandung)', region: 'I', refSheetId: '' },
+        { code: 'KJT', name: 'Kertajati (Majalengka)', region: 'I', refSheetId: '' },
+        { code: 'CGK', name: 'Soekarno-Hatta (Tangerang)', region: 'I', refSheetId: '1shLD0H_CvdBvK3unls2nrEWZqOlL41jqMKsZBHvBoUQ' },
+        // Regional II (4)
+        { code: 'BWX', name: 'Banyuwangi (Banyuwangi)', region: 'II', refSheetId: '' },
+        { code: 'DPS', name: 'I Gusti Ngurah Rai (Denpasar)', region: 'II', refSheetId: '' },
+        { code: 'LOP', name: 'Zainuddin Abdul Madjid (Lombok)', region: 'II', refSheetId: '' },
+        { code: 'KOE', name: 'El Tari (Kupang)', region: 'II', refSheetId: '' },
+        // Regional III (11)
+        { code: 'BTJ', name: 'Sultan Iskandar Muda (Banda Aceh)', region: 'III', refSheetId: '' },
+        { code: 'DTB', name: 'Raja Sisingamangaraja XII (Tapanuli Utara)', region: 'III', refSheetId: '' },
+        { code: 'PDG', name: 'Minangkabau (Padang)', region: 'III', refSheetId: '' },
+        { code: 'PKU', name: 'Sultan Syarif Kasim II (Pekanbaru)', region: 'III', refSheetId: '' },
+        { code: 'DJB', name: 'Sultan Thaha (Jambi)', region: 'III', refSheetId: '' },
+        { code: 'PLM', name: 'Sultan Mahmud Badaruddin II (Palembang)', region: 'III', refSheetId: '' },
+        { code: 'BKS', name: 'Fatmawati Soekarno (Bengkulu)', region: 'III', refSheetId: '' },
+        { code: 'TKG', name: 'Radin Inten II (Lampung)', region: 'III', refSheetId: '' },
+        { code: 'PGK', name: 'Depati Amir (Pangkal Pinang)', region: 'III', refSheetId: '' },
+        { code: 'TJQ', name: 'H.A.S. Hanandjoeddin (Belitung)', region: 'III', refSheetId: '' },
+        { code: 'TNJ', name: 'Raja Haji Fisabilillah (Tanjung Pinang)', region: 'III', refSheetId: '' },
+        // Regional IV (6)
+        { code: 'SOC', name: 'Adi Soemarmo (Solo)', region: 'IV', refSheetId: '' },
+        { code: 'SRG', name: 'Jenderal Ahmad Yani (Semarang)', region: 'IV', refSheetId: '' },
+        { code: 'PWL', name: 'Jenderal Besar Soedirman (Purbalingga)', region: 'IV', refSheetId: '' },
+        { code: 'JOG', name: 'Adisutjipto (Yogyakarta)', region: 'IV', refSheetId: '' },
+        { code: 'YIA', name: 'Yogyakarta International (Kulon Progo)', region: 'IV', refSheetId: '' },
+        { code: 'SUB', name: 'Juanda (Surabaya)', region: 'IV', refSheetId: '' },
+        // Regional V (5)
+        { code: 'MDC', name: 'Sam Ratulangi (Manado)', region: 'V', refSheetId: '' },
+        { code: 'UPG', name: 'Sultan Hasanuddin (Makassar)', region: 'V', refSheetId: '' },
+        { code: 'AMQ', name: 'Pattimura (Ambon)', region: 'V', refSheetId: '' },
+        { code: 'DJJ', name: 'Sentani (Jayapura)', region: 'V', refSheetId: '' },
+        { code: 'BIK', name: 'Frans Kaisiepo (Biak)', region: 'V', refSheetId: '' },
+        // Regional VI (4)
+        { code: 'PNK', name: 'Supadio (Pontianak)', region: 'VI', refSheetId: '' },
+        { code: 'PKY', name: 'Tjilik Riwut (Palangka Raya)', region: 'VI', refSheetId: '' },
+        { code: 'BDJ', name: 'Syamsudin Noor (Banjarmasin)', region: 'VI', refSheetId: '' },
+        { code: 'BPN', name: 'Sultan Aji Muhammad Sulaiman Sepinggan (Balikpapan)', region: 'VI', refSheetId: '' }
+      ];
+
+      const CHECKLIST_SECTIONS = {
+        A: 'A. GEDUNG TERMINAL, PERKANTORAN, DAN TENAN',
+        B: 'B. SISI UDARA (AIRSIDE)',
+        C: 'C. SEKITAR BANDAR UDARA (SURROUNDING AREA / KKOP)'
+      };
+
+      const STATUS_OPTIONS = ['Belum Dinilai', 'Sesuai', 'Sebagian Sesuai', 'Tidak Sesuai', 'N/A'];
+      const RISK_OPTIONS = ['Low', 'Low to Moderate', 'Moderate', 'Moderate to High', 'High'];
+
+      // 41 Item Resmi Checklist Inspeksi (A:17, B:20, C:4)
+      const MASTER_CHECKLIST_ITEMS = [
+        ['A.1.1', 'Instalasi Kelistrikan & Back-up Catu Daya', 'Pemeriksaan Fisik & Beban Panel Kelistrikan', 'Cek kondisi fisik panel MDP/SDP/lighting (Indoor & Outdoor), kekencangan terminal kabel', 'Panel rapi & tertutup, tidak ada tanda hot spot/bau/overload, beban sesuai kapasitas terpasang.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['A.1.2', 'Instalasi Kelistrikan & Back-up Catu Daya', 'Uji Kesiapan Genset & UPS (Back-up Catu Daya)', 'Cek level BBM, oli, aki, pemanasan mesin (warm-up), mekanisme ATS/AMF pada Genset, serta status baterai dan load transfer pada UPS.', 'Genset & UPS siap operasi, auto-changeover normal, back-up daya berfungsi tanpa gangguan.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['A.1.3', 'Instalasi Kelistrikan & Back-up Catu Daya', 'Pemeriksaan Sistem Penangkal Petir & Grounding', 'Periksa keutuhan sistem penangkal petir (air terminal, konduktor, grounding)', 'Penangkal petir & grounding point berfungsi baik dan memenuhi standar proteksi.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.2.1', 'Gedung & Infrastruktur Bangunan', 'Pemeriksaan Kebocoran Atap, Talang & Saluran Air Hujan', 'Inspeksi visual permukaan atap, nok/bubungan, talang datar/vertikal, sambungan flashing, serta pembersihan jalur pembuangan air hujan dari daun/sampah.', 'Tidak ada kebocoran atap/talang, aliran air hujan lancar, tidak tersumbat saat hujan deras.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.2.2', 'Gedung & Infrastruktur Bangunan', 'Pemeriksaan Plafon, Kaca/Fasad & Kanopi', 'Cek kondisi plafon (noda air, pelapukan, keretakan, penggantung) serta keutuhan panel kaca, fasad, dan kanopi terhadap potensi kebocoran dan terpaan angin kencang.', 'Plafon kokoh & tidak rembes/lapuk, kaca/fasad/kanopi terpasang aman dan tahan angin kencang.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['A.2.3', 'Gedung & Infrastruktur Bangunan', 'Pemeriksaan Lantai Bangunan', 'Cek kondisi lantai dari potensi yang dapat menyebabkan cidera', 'Lantai dalam kondisi kesat, tidak terdapat lubang, retakan, tonjolan yang dapat menyebabkan tersandung, terjatuh, luka maupun potensi cidera lainnya.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['A.3.1', 'Sistem Proteksi Kebakaran', 'Pemeriksaan Fire Alarm, Smoke/Heat Detector & Sprinkler', 'Cek indikator panel MCFA/FACP (tidak ada trouble/fault/bypass) serta status/fungsi detektor asap/panas, alarm, dan sistem sprinkler.', 'Sistem alarm, detektor, dan sprinkler berfungsi normal dan siap beroperasi.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.3.2', 'Sistem Proteksi Kebakaran', 'Pemeriksaan APAR & Fire Hydrant', 'Cek penempatan, akses, pin/segel, tekanan jarum, kartu inspeksi, dan masa berlaku APAR serta kondisi kotak/pilar hydrant, katup, selang, nozzle, dan pompa.', 'APAR (tekanan hijau & belum kedaluwarsa) dan hydrant siap pakai; akses bebas hambatan.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.4.1', 'Fasilitas Alat Angkat / Angkut', 'Pemeriksaan Operasional & Keselamatan Lift, Eskalator, Travelator & BHS', 'Uji fungsi pergerakan lift, eskalator, travelator, dan BHS, sensor pintu/safety edge, tombol emergency stop, serta rambu peringatan keselamatan.', 'Unit beroperasi halus & aman, emergency stop berfungsi, rambu peringatan terpasang.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.4.2', 'Fasilitas Alat Angkat / Angkut', 'Verifikasi Dokumen Maintenance & Sertifikat Riksa Uji K3', 'Periksa kelengkapan logbook pemeliharaan rutin dan masa berlaku Sertifikat Kelayakan / Riksa Uji K3 untuk seluruh alat angkat/angkut.', 'Logbook maintenance mutakhir dan sertifikat Riksa Uji K3 masih berlaku.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['A.5.1', 'Area Pekerjaan Konstruksi / Renovasi', 'Verifikasi Dokumen Izin Kerja (Work Permit), JSA & Safety Briefing', 'Periksa kelengkapan dan persetujuan Work Permit, kesesuaian JSA dengan tahapan kerja, serta bukti pelaksanaan Safety Briefing sebelum bekerja.', 'Work Permit disetujui, JSA relevan, dan Safety Briefing terdokumentasi sebelum pekerjaan dimulai.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.5.2', 'Area Pekerjaan Konstruksi / Renovasi', 'Pengendalian Area Kerja, APD & Dampak Lingkungan Terminal', 'Periksa pagar pembatas/barikade area kerja, perlindungan jatuh/debu/percikan ke area publik, kepatuhan APD pekerja, dan jam/metode kerja.', 'Barikade & rambu terpasang, debu/kebisingan terkendali, APD digunakan sesuai ketentuan.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.6.1', 'Sarana & Prasarana Tanggap Darurat', 'Pemeriksaan Rambu K3, Arah Evakuasi, Exit Sign & Titik Kumpul', 'Cek ketersediaan, visibilitas, kejelasan simbol/teks, dan pencahayaan exit sign/rambu evakuasi serta titik kumpul (assembly point) agar tidak terhalang.', 'Rambu lengkap, terlihat jelas, exit sign menyala/back-up aktif, tidak tertutup dekorasi/barang.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['A.6.2', 'Sarana & Prasarana Tanggap Darurat', 'Pemeriksaan Jalur Evakuasi, Kebebasan Hambatan, Pencahayaan & Pintu/Tangga Darurat', 'Telusuri jalur/tangga darurat dari awal hingga titik kumpul; cek emergency lamp, kondisi lantai/anak tangga, handrail, panic bar dan kebersihan.', 'Jalur bebas barang/penghalang, emergency lamp menyala, lantai/tangga aman & bersih, panic bar normal.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.7.1', 'K3 Tenan', 'Pemeriksaan Instalasi Listrik', 'Cek kondisi instalasi listrik, peralatan (kompor listrik, stop kontak, panel listrik).', 'Instalasi aman, jenis kabel sesuai standar, tidak terdapat penempatan kompor listrik berdekatan dengan panel listrik, peralatan listrik sesuai standar.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.7.2', 'K3 Tenan', 'Proteksi Kebakaran', 'Ketersediaan APAR/fire blanket tenan F&B.', 'Proteksi kebakaran tersedia dan berfungsi dengan baik.', 'Belum Dinilai', 'Moderate', ''],
+        ['A.7.3', 'K3 Tenan', 'Pemeriksaan Higiene Sanitasi Pangan & Pengelolaan Limbah Tenan', 'Amati higiene penjamah makanan, penyimpanan bahan pangan, kebersihan peralatan saji, dan pengelolaan limbah cair/minyak tenan F&B.', 'Memenuhi standar higiene sanitasi pangan dan pengelolaan limbah tenan.', 'Belum Dinilai', 'Low to Moderate', ''],
+
+        ['B.1.1', 'Runway, Taxiway, Apron, Runway Strip, RESA, & Taxiway Strip', 'Pemeriksaan Kondisi Perkerasan (Pavement) & Genangan Air', 'Inspeksi permukaan perkerasan runway, taxiway, dan apron (retak, spalling, ravelling, rubber deposit, standing water).', 'Perkerasan aman (bebas retak/spalling berbahaya), nihil standing water, rubber deposit terkendali.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['B.1.2', 'Runway, Taxiway, Apron, Runway Strip, RESA, & Taxiway Strip', 'Marka', 'Kejelasan dan kesesuaian marka.', 'Marka jelas dan sesuai dengan ketentuan.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['B.1.3', 'Runway, Taxiway, Apron, Runway Strip, RESA, & Taxiway Strip', 'Verifikasi Uji Kekesatan Runway (Friction Test)', 'Verifikasi hasil pengujian kekesatan (skid resistance / friction test) runway terbaru dan tindak lanjut perbaikan jika nilai berada di bawah standar.', 'Nilai kekesatan runway memenuhi ambang batas standar keselamatan operasi.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.1.4', 'Runway, Taxiway, Apron, Runway Strip, RESA, & Taxiway Strip', 'Pemeriksaan Kebersihan FOD & Fasilitas FOD Bin', 'Periksa permukaan runway, taxiway, dan apron dari FOD (kerikil, baut, plastik, potongan material) serta ketersediaan dan kondisi FOD bin.', 'Area bebas dari FOD dan FOD bin tersedia serta digunakan dengan baik (tidak mengundang ketertarikan hewan liar).', 'Belum Dinilai', 'Moderate', ''],
+        ['B.1.5', 'Runway, Taxiway, Apron, Runway Strip, RESA, & Taxiway Strip', 'Pemeriksaan Tinggi Rumput, Kerataan Tanah', 'Cek tinggi rumput, kerataan & daya dukung tanah (tidak amblas/berlubang/tergenang).', 'Tinggi rumput sesuai ketentuan, tidak menghalangi visual aid, permukaan rata & bebas genangan.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['B.1.6', 'Runway, Taxiway, Apron, Runway Strip, RESA, & Taxiway Strip', 'Pemeriksaan Obstacle pada area Runway Strip/RESA', 'Bebas obstacle di runway strip, RESA, dan taxiway strip.', 'Nihil pelanggaran obstacle.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['B.1.7', 'Runway, Taxiway, Apron, Runway Strip, RESA, & Taxiway Strip', 'Pemeriksaan Sistem Drainase Sisi Udara (Sedimen, Sampah & Kelancaran Saluran)', 'Inspeksi saluran terbuka/tertutup, gorong-gorong, dan bak kontrol dari sedimen/lumpur, sampah, atau hambatan aliran air serta catat titik rawan luapan.', 'Saluran bebas sedimen & sampah, aliran air lancar, tidak ada sumbatan.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.2.1', 'Airfield Lighting System (AFL)', 'Pemeriksaan Airfield Lighting System (AFL)', 'Cek fungsi, kecerahan/intensitas, dan keutuhan lampu AFL (edge, centerline, threshold, taxiway, stop bar).', 'Seluruh lampu AFL berfungsi normal sesuai standar visual aid.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['B.2.2', 'Airfield Lighting System (AFL)', 'PAPI', 'Cek fungsi, intensitas dan sudut/nyala sistem PAPI.', 'Seluruh lampu PAPI berfungsi normal sesuai standar visual aid.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['B.3.1', 'Wildlife Hazard Management', 'Pemeriksaan Fasilitas Deterrent & Pengendalian Satwa Liar', 'Cek kesiapan dan fungsi alat pengusir burung/satwa (bird deterrent, sirene, patroli/penanganan satwa) di sisi udara.', 'Fasilitas deterrent berfungsi baik dan pengendalian satwa berjalan aktif.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.3.2', 'Wildlife Hazard Management', 'Pengelolaan Sampah, Vegetasi & Eliminasi Ponding Sisi Udara', 'Cek pengelolaan sampah tertutup rapat, pengendalian vegetasi berbuah/berbiji, sumber makanan pada drainase terbuka, dan eliminasi genangan air (ponding) yang menarik satwa liar.', 'Sampah tertutup rapat, vegetasi, drainase & ponding terkendali untuk menekan daya tarik satwa.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.4.1', 'Kendaraan dan Peralatan GSE', 'Pemeriksaan Kelaikan Teknis Kendaraan & Peralatan GSE', 'Cek fungsi rem, lampu utama/rotary lamp, klakson, wiper, ban, APAR kendaraan, dan pastikan bebas kebocoran oli/BBM pada unit GSE/kendaraan operasi.', 'Kendaraan/GSE laik operasi, bebas kebocoran oli/BBM, APAR & kelengkapan tersedia.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.4.2', 'Kendaraan dan Peralatan GSE', 'Pengawasan Operasional GSE, Alat Keselamatan & Validitas TIM', 'Cek kepatuhan batas kecepatan, jalur GSE/equipment restraint area, ketersediaan wheel chock/cone, serta keaktifan Tanda Izin Mengemudi (TIM) personel.', 'Operator mematuhi batas kecepatan & jalur, wheel chock/cone tersedia, TIM valid.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.5.1', 'Pagar Perimeter & Jalan Inspeksi', 'Pemeriksaan Fisik Pagar Perimeter, Kawat Berduri & Lampu Perimeter', 'Susuri pagar perimeter untuk cek keutuhan fisik (tidak berlubang/roboh/terangkat), kawat berduri, kunci pintu akses, dan lampu penerangan perimeter.', 'Pagar utuh & aman, kawat berduri terpasang, lampu perimeter menyala, nihil celah akses.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.5.2', 'Pagar Perimeter & Jalan Inspeksi', 'Pemeriksaan Kondisi Jalan Inspeksi Perimeter', 'Periksa permukaan dan aksesibilitas jalan inspeksi sepanjang pagar perimeter agar dapat dilalui kendaraan patroli dan respon darurat setiap saat.', 'Jalan inspeksi mulus, tidak rusak/tergenang, dan bebas dari penghalang.', 'Belum Dinilai', 'Low to Moderate', ''],
+        ['B.6.1', 'Kesiapan Fasilitas & Personel PKP-PK', 'Pemeriksaan Kendaraan, Bahan Pemadam', 'Cek kesiapan kendaraan PKP-PK, stok foam & air sesuai kategori bandara.', 'Kendaraan PKP-PK serviceable, stok foam/air mencukupi.', 'Belum Dinilai', 'High', ''],
+        ['B.6.2', 'Kesiapan Fasilitas & Personel PKP-PK', 'Pemeriksaan APD', 'Cek kelengkapan APD personel.', 'APD lengkap dan dalam kondisi baik.', 'Belum Dinilai', 'Moderate', ''],
+        ['B.6.3', 'Kesiapan Fasilitas & Personel PKP-PK', 'Pemeriksaan Jalan Akses Darurat PKP-PK', 'Cek kondisi jalan akses darurat (emergency access road).', 'Jalan akses darurat dalam kondisi baik dan bebas hambatan.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['B.7.1', 'Pekerjaan Konstruksi Sisi Udara', 'Pemeriksaan Dokumen K3 & SMS Pekerjaan', 'Periksa izin kerja, MOWP, JSA, dan NOTAM.', 'Terdapat izin kerja, MOWP, JSA, dan NOTAM yang sesuai dan masih berlaku.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['B.7.2', 'Pekerjaan Konstruksi Sisi Udara', 'Implementasi K3 & SMS', 'Periksa marking/lighting & pembatas area kerja sisi udara, kesesuaian jadwal, serta pengawasan pergerakan alat berat dan pembersihan FOD.', 'Marking/lighting sesuai, alat berat terkendali, FOD dibersihkan pasca-kerja.', 'Belum Dinilai', 'Moderate to High', ''],
+
+        ['C.1.1', 'Gangguan Aktivitas Udara Liar', 'Pemantauan & Sosialisasi Layang-Layang, Drone, Balon Udara & Laser', 'Pantau potensi layang-layang, drone ilegal, balon udara liar, dan sorotan laser di jalur approach/take-off serta cek sosialisasi & koordinasi kewilayahan.', 'Nihil gangguan aktivitas udara liar aktif; sosialisasi & jalur pelaporan/respons berjalan.', 'Belum Dinilai', 'Moderate to High', ''],
+        ['C.2.1', 'Potensi Kebakaran Lahan & Asap', 'Identifikasi Titik Rawan Kebakaran Lahan & Koordinasi Penanggulangan', 'Identifikasi semak belukar/lahan kering di luar pagar perimeter yang rawan terbakar, evaluasi potensi asap terhadap visibility.', 'Titik rawan teridentifikasi, koordinasi instansi terkait aktif, risiko asap termitigasi.', 'Belum Dinilai', 'Moderate', ''],
+        ['C.3.1', 'Pengawasan KKOP', 'Pemantauan Obstacle Baru & Gangguan Tata Cahaya di Area KKOP', 'Identifikasi bangunan, menara/BTS, crane, tiang, atau pohon tinggi yang berpotensi menembus batas KKOP serta lampu menyilaukan yang mengganggu penerbang.', 'Tidak ada obstacle baru melanggar KKOP maupun cahaya menyilaukan yang tidak terkendali.', 'Belum Dinilai', 'Moderate', ''],
+        ['C.4.1', 'Pengendalian Daya Tarik Satwa Luar Perimeter', 'Koordinasi Pengendalian Sumber Pakan/Habitat Satwa di Luar Perimeter', 'Identifikasi TPA/TPS terbuka, peternakan, kolam/tambak, atau lahan pertanian sekitar bandara serta cek koordinasi dengan Pemda/masyarakat terkait pengurangan daya tarik satwa.', 'Koordinasi lintas pihak berjalan dan pemantauan pergerakan satwa eksternal diperbarui.', 'Belum Dinilai', 'Low to Moderate', '']
+      ];
+
+      function buildDefaultAirportChecklist(code) {
+        return MASTER_CHECKLIST_ITEMS.map(function (it, idx) {
+          let status = it[5];
+          let ket = it[7];
+          if (code === 'CGK') {
+            if (it[0] === 'A.1.1') { status = 'Sebagian Sesuai'; ket = 'Terdapat 2 pintu panel outdoor lighting yang rusak di area parkiran mobil terminal'; }
+            if (it[0] === 'A.1.2') { status = 'Sesuai'; ket = 'Genset dan UPS beroperasi dengan normal'; }
+            if (it[0] === 'A.1.3') { status = 'Sebagian Sesuai'; ket = 'Terdapat beberapa konduktor/penyalur petir yang belum terkoneksi grounding'; }
+            if (it[0] === 'A.2.1') { status = 'Sebagian Sesuai'; ket = 'Terdapat kebocoran dak beton di area atap kedatangan domestik'; }
+            if (it[0] === 'B.1.1') { status = 'Sebagian Sesuai'; ket = 'Ravelling STA 750 runway 33 & alligator crack taxiway A'; }
+          }
+          return {
+            rowUuid: code + '-CHK-' + String(idx + 1).padStart(3, '0'),
+            section: it[0].charAt(0),
+            kode: it[0],
+            kelompok: it[1],
+            kegiatan: it[2],
+            lingkup: it[3],
+            kriteria: it[4],
+            status: status,
+            risiko: it[6],
+            keterangan: ket,
+            updatedAt: ''
+          };
+        });
       }
 
+      const INITIAL_CAP = [
+        { id: 'CAP-UUID-101', airport: 'CGK', kodeKegiatan: 'A.1.1', uraianTemuan: 'Terdapat pintu panel outdoor lighting dalam kondisi terbuka / rusak', evidenTemuan: 'Foto_Panel_P10.jpg', areaLokasi: 'Parkiran mobil P10', tingkatRisiko: 'Moderate to High', rencanaTindakLanjut: 'Melakukan perbaikan dan penguncian pintu panel yang rusak', unitPic: 'Airport Equipment', targetSelesai: '2026-12-22', statusPenyelesaian: 'Open', updatedAt: '2026-12-20 14:15' },
+        { id: 'CAP-UUID-102', airport: 'SUB', kodeKegiatan: 'A.2.1', uraianTemuan: 'Terdapat kebocoran pada dak beton di area atap gedung terminal', evidenTemuan: 'Foto_Dak_Beton.jpg', areaLokasi: 'Kedatangan domestik', tingkatRisiko: 'Moderate', rencanaTindakLanjut: 'Perbaikan sambungan beton dilatasi dan waterproofing', unitPic: 'Airport Facility', targetSelesai: '2026-12-24', statusPenyelesaian: 'In Progress', updatedAt: '2026-12-20 16:00' },
+        { id: 'CAP-UUID-103', airport: 'CGK', kodeKegiatan: 'A.1.3', uraianTemuan: 'Beberapa konduktor penyalur petir belum terkoneksi ke grounding', evidenTemuan: 'Foto_Grounding_03.jpg', areaLokasi: 'Atap Terminal 3 Barat', tingkatRisiko: 'Moderate', rencanaTindakLanjut: 'Penyambungan ulang konduktor dan pengujian nilai tahanan grounding', unitPic: 'Airport Equipment', targetSelesai: '2026-12-18', statusPenyelesaian: 'Overdue', updatedAt: '2026-12-20 18:30' },
+        { id: 'CAP-UUID-104', airport: 'DPS', kodeKegiatan: 'A.1.1', uraianTemuan: 'Indikasi hot spot pada terminal kabel SDP keberangkatan', evidenTemuan: 'Thermal_SDP_DPS.jpg', areaLokasi: 'Ruang Panel SCP Domestik', tingkatRisiko: 'High', rencanaTindakLanjut: 'Pengencangan ulang terminal, penggantian skun kabel, thermography ulang', unitPic: 'Airport Equipment', targetSelesai: '2026-12-23', statusPenyelesaian: 'In Progress', updatedAt: '2026-12-21 08:10' },
+        { id: 'CAP-UUID-105', airport: 'UPG', kodeKegiatan: 'A.2.1', uraianTemuan: 'Talang air hujan di koridor gate tersumbat sampah daun', evidenTemuan: 'Talang_UPG.jpg', areaLokasi: 'Koridor Gate 4', tingkatRisiko: 'Low to Moderate', rencanaTindakLanjut: 'Pembersihan talang & jadwal inspeksi rutin sebelum hujan', unitPic: 'Airport Facility', targetSelesai: '2026-12-19', statusPenyelesaian: 'Closed', updatedAt: '2026-12-19 17:10' }
+      ];
+
+      /* ================================================================
+       * C. STATE APLIKASI
+       * ================================================================ */
+      const savedCfg = Storage.get('nataru_sync_cfg_v27', {});
+      const state = {
+        activeTab: 'summary',
+        theme: Storage.get('nataru_theme_v27', 'injourney'),
+        regionFilter: 'ALL',
+        airportFilter: 'ALL',
+        checklistAirport: 'CGK',
+        sectionFilter: 'ALL',
+        capStatusFilter: 'ALL',
+        searchQuery: '',
+        webAppUrl: savedCfg.webAppUrl || DEFAULT_WEB_APP_URL,
+        apiSecret: savedCfg.apiSecret || DEFAULT_API_SECRET,
+        autoSync: Boolean(savedCfg.autoSync),
+        connStatus: 'checking', // 'online' | 'outdated' | 'offline' | 'checking'
+        connVersion: '',
+        connCaps: [],
+        isSyncing: false,
+        autoSyncTimer: null,
+        hasLiveSync: Storage.get('nataru_has_live_sync_v28', false),
+        liveSyncProgress: { active: false, done: 0, total: 0, current: '' },
+        // Map kode bandara -> { spreadsheetId, spreadsheetUrl, fileName, loaded, loading, error }
+        airportSheets: Storage.get('nataru_airport_sheets_v27', {
+          CGK: {
+            spreadsheetId: '1shLD0H_CvdBvK3unls2nrEWZqOlL41jqMKsZBHvBoUQ',
+            spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/1shLD0H_CvdBvK3unls2nrEWZqOlL41jqMKsZBHvBoUQ/edit',
+            fileName: 'Referensi CGK',
+            loaded: false
+          }
+        }),
+        // Map kode bandara -> array 41 item
+        checklistsByAirport: Storage.get('nataru_checklists_v27', {}),
+        // Map kode bandara -> { namaBandara, tanggalPemeriksaan, dasarSuratEdaran, timInspeksi }
+        metaByAirport: Storage.get('nataru_meta_v27', {}),
+        // Map kode bandara -> Set(array) kode item yang berubah & belum terkonfirmasi di Sheets
+        dirtyCodesByAirport: Storage.get('nataru_dirty_codes_v27', {}),
+        dirtyMetaByAirport: Storage.get('nataru_dirty_meta_v27', {}),
+        // Daftar temuan CAP
+        capList: Storage.get('nataru_cap_v27', Storage.get('nataru_has_live_sync_v28', false) ? [] : INITIAL_CAP),
+        // Log sinkronisasi
+        syncLogs: [],
+        editingCapId: null,
+        deleteTargetId: null
+      };
+
+      function getAirportObj(code) {
+        return AIRPORTS_34.find(function (a) { return a.code === code; }) || AIRPORTS_34[0];
+      }
+      function isRealSpreadsheetId(id) {
+        const s = String(id || '').trim();
+        if (s.length < 25) return false;
+        if (/_2026_NATARU_SAFETY_CAP$/i.test(s)) return false;
+        return /^[a-zA-Z0-9_-]{25,}$/.test(s);
+      }
+      function getAirportChecklist(code) {
+        if (!state.checklistsByAirport[code] || !state.checklistsByAirport[code].length) {
+          state.checklistsByAirport[code] = buildDefaultAirportChecklist(code);
+        }
+        return state.checklistsByAirport[code];
+      }
+      function getAirportMeta(code) {
+        const ap = getAirportObj(code);
+        if (!state.metaByAirport[code]) {
+          state.metaByAirport[code] = {
+            namaBandara: ap.code + ' - ' + ap.name,
+            tanggalPemeriksaan: '2026-12-21',
+            dasarSuratEdaran: 'SE Safety Assessment Nataru 2026/2027',
+            timInspeksi: ''
+          };
+        }
+        return state.metaByAirport[code];
+      }
+      function getDirtyCodes(code) {
+        if (!Array.isArray(state.dirtyCodesByAirport[code])) {
+          state.dirtyCodesByAirport[code] = [];
+        }
+        return state.dirtyCodesByAirport[code];
+      }
+      function markCodeDirty(code, itemKode) {
+        const list = getDirtyCodes(code);
+        if (list.indexOf(itemKode) === -1) list.push(itemKode);
+        Storage.set('nataru_dirty_codes_v27', state.dirtyCodesByAirport);
+        Storage.set('nataru_checklists_v27', state.checklistsByAirport);
+        updateDirtyBadge();
+      }
+      function clearDirtyCodes(code, confirmedCodes) {
+        const set = {};
+        confirmedCodes.forEach(function (k) { set[String(k).toUpperCase().trim()] = true; });
+        state.dirtyCodesByAirport[code] = getDirtyCodes(code).filter(function (k) {
+          return !set[String(k).toUpperCase().trim()];
+        });
+        Storage.set('nataru_dirty_codes_v27', state.dirtyCodesByAirport);
+        updateDirtyBadge();
+      }
+      function getTotalDirtyCount() {
+        let count = 0;
+        Object.keys(state.dirtyCodesByAirport).forEach(function (ap) {
+          count += (state.dirtyCodesByAirport[ap] || []).length;
+        });
+        Object.keys(state.dirtyMetaByAirport).forEach(function (ap) {
+          if (state.dirtyMetaByAirport[ap]) count += 1;
+        });
+        return count;
+      }
+
+      function nowTime() {
+        return new Date().toTimeString().slice(0, 8);
+      }
       function escapeHtml(str) {
         return String(str === null || str === undefined ? '' : str)
           .replace(/&/g, '&amp;')
@@ -1285,860 +1488,173 @@ function perbaikiStrukturSemuaBandara() {
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
       }
-
-      function showToast(message, type) {
-        const container = document.getElementById('toastContainer');
-        if (!container) return;
-        const colors = {
-          success: 'bg-emerald-600 text-white border-emerald-500',
-          warning: 'bg-amber-500 text-white border-amber-400',
-          error: 'bg-red-600 text-white border-red-500',
-          info: 'bg-slate-800 text-white border-slate-700'
-        };
-        const toast = document.createElement('div');
-        toast.className = 'pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-center justify-between gap-2 transition-all ' + (colors[type] || colors.info);
-        toast.innerHTML = '<span>' + escapeHtml(message) + '</span><button type="button" class="opacity-80 hover:opacity-100 font-bold ml-2 cursor-pointer">✕</button>';
-        toast.querySelector('button').onclick = function () { toast.remove(); };
-        container.appendChild(toast);
-        setTimeout(function () { if (toast.parentNode) toast.remove(); }, 4500);
+      function addLog(airport, action, message) {
+        state.syncLogs.unshift({ id: Date.now() + Math.random(), time: nowTime(), airport: airport || 'SYS', action: action || 'INFO', message: message });
+        if (state.syncLogs.length > 50) state.syncLogs.length = 50;
+        renderSyncLogs();
+      }
+      function showToast(msg, type) {
+        const wrap = document.getElementById('toastContainer');
+        if (!wrap) return;
+        const el = document.createElement('div');
+        const cls = type === 'error'
+          ? 'bg-red-600 text-white'
+          : type === 'warning'
+          ? 'bg-amber-500 text-white'
+          : type === 'success'
+          ? 'bg-emerald-600 text-white'
+          : 'bg-slate-900 text-white';
+        el.className = 'pointer-events-auto px-4 py-3 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 transition-all ' + cls;
+        el.textContent = msg;
+        wrap.appendChild(el);
+        setTimeout(function () {
+          el.style.opacity = '0';
+          setTimeout(function () { el.remove(); }, 250);
+        }, 3500);
       }
 
       function copyTextToClipboard(text, successMsg) {
-        try {
+        const fallbackCopy = function () {
           const ta = document.createElement('textarea');
-          ta.value = String(text || '');
+          ta.value = text;
           ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
           ta.style.left = '-9999px';
-          ta.style.top = '0';
           document.body.appendChild(ta);
           ta.focus();
           ta.select();
-          const ok = document.execCommand('copy');
-          document.body.removeChild(ta);
-          if (ok) {
-            showToast(successMsg || 'Teks berhasil disalin ke clipboard.', 'success');
-          } else {
-            showToast('Gagal menyalin otomatis. Silakan salin manual.', 'warning');
+          try {
+            const ok = document.execCommand('copy');
+            if (ok) showToast(successMsg || 'Berhasil disalin ke clipboard!', 'success');
+            else showToast('Gagal menyalin otomatis. Silakan blok & salin manual.', 'warning');
+          } catch (err) {
+            showToast('Browser memblokir salin otomatis.', 'warning');
           }
-        } catch (e) {
-          showToast('Gagal menyalin: ' + e.message, 'error');
+          document.body.removeChild(ta);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showToast(successMsg || 'Berhasil disalin ke clipboard!', 'success');
+          }).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
         }
-      }
-
-      function isRealSpreadsheetId(id) {
-        const s = String(id || '').trim();
-        return s.length >= 20 && s.indexOf('GANTI_DENGAN') === -1 && s.indexOf(' ') === -1;
       }
 
       function getBadgeClass(val) {
         const s = String(val || '').toLowerCase().trim();
-        if (s === 'sesuai') return 'st-sesuai';
-        if (s === 'sebagian sesuai') return 'st-sebagian';
-        if (s === 'tidak sesuai') return 'st-tidak';
-        if (s === 'n/a') return 'st-na';
-        if (s === 'belum dinilai') return 'st-belum';
-        if (s === 'low') return 'st-low';
+        if (s === 'sesuai' || s === 'low' || s === 'closed') return 'st-sesuai';
         if (s === 'low to moderate') return 'st-low-mod';
-        if (s === 'moderate') return 'st-moderate';
+        if (s === 'sebagian sesuai' || s === 'moderate' || s === 'open') return 'st-sebagian';
         if (s === 'moderate to high') return 'st-mod-high';
-        if (s === 'high') return 'st-high';
-        if (s === 'open') return 'st-open';
+        if (s === 'tidak sesuai' || s === 'high' || s === 'overdue') return 'st-tidak';
         if (s === 'in progress') return 'st-progress';
-        if (s === 'closed') return 'st-closed';
-        if (s === 'overdue') return 'st-overdue';
         return 'st-belum';
       }
 
-      function parseEvidenMedia(evidenText, evidenUrl) {
-        const rawText = String(evidenText || '').trim();
-        const rawUrl = String(evidenUrl || '').trim();
-        const candidateUrl = rawUrl || (/^https?:\/\//i.test(rawText) ? rawText : '');
-        const label = rawText || (candidateUrl ? 'Lihat Eviden' : '-');
-
-        if (!candidateUrl) {
-          return { isImage: false, thumbUrl: '', fullUrl: '', url: '', label: label };
-        }
-
-        // Deteksi Google Drive File ID untuk thumbnail & pratinjau langsung
-        const driveMatch = candidateUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
-          candidateUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
-          candidateUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
-        if (driveMatch && driveMatch[1]) {
-          const fileId = driveMatch[1];
-          return {
-            isImage: true,
-            thumbUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w400',
-            fullUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600',
-            url: candidateUrl,
-            label: label
-          };
-        }
-
-        const isDirectImg = /\.(jpg|jpeg|png|gif|webp|bmp)(\?.*)?$/i.test(candidateUrl);
-        return {
-          isImage: isDirectImg,
-          thumbUrl: isDirectImg ? candidateUrl : '',
-          fullUrl: isDirectImg ? candidateUrl : '',
-          url: candidateUrl,
-          label: label
-        };
+      /* Helper Ekstraksi & Thumbnail URL Foto Eviden (Mendukung Google Drive & URL Gambar) */
+      function extractGoogleDriveId(url) {
+        const s = String(url || '').trim();
+        const m1 = s.match(/\/file\/d\/([a-zA-Z0-9_-]{15,})/);
+        if (m1) return m1[1];
+        const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+        if (m2) return m2[1];
+        const m3 = s.match(/\/d\/([a-zA-Z0-9_-]{15,})/);
+        if (m3) return m3[1];
+        return '';
+      }
+      function parseEvidenMedia(rawText, extraUrl) {
+        const combined = [String(extraUrl || '').trim(), String(rawText || '').trim()].filter(Boolean).join(' ');
+        const urlMatch = combined.match(/https?:\/\/[^\s,;"'<>]+/i);
+        const url = urlMatch ? urlMatch[0] : '';
+        const driveId = url ? extractGoogleDriveId(url) : '';
+        const isDirectImage = url ? /\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?.*)?$/i.test(url) : false;
+        const thumbUrl = driveId
+          ? ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(driveId) + '&sz=w400')
+          : (isDirectImage ? url : '');
+        const fullUrl = driveId
+          ? ('https://drive.google.com/uc?export=view&id=' + encodeURIComponent(driveId))
+          : url;
+        const label = String(rawText || '').trim() || (url ? (driveId ? 'Foto Google Drive' : 'Link Eviden') : '-');
+        return { url: url, fullUrl: fullUrl, thumbUrl: thumbUrl, driveId: driveId, isImage: Boolean(thumbUrl), label: label };
       }
 
       /* ================================================================
-       * B. KONFIGURASI DEFAULT & MASTER DATA 34 BANDARA + 41 ITEM CHECKLIST
-       * ================================================================ */
-      const DEFAULT_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxUkUmQpXZt8lc22tay5Z7AKiAapb7nj7Ie8bGH5MvgtobhttACRwcpuwKTvvSulgXJ/exec';
-      const DEFAULT_API_SECRET = 'NATARU-2026-AMAN';
-
-      const STATUS_OPTIONS = ['Belum Dinilai', 'Sesuai', 'Sebagian Sesuai', 'Tidak Sesuai', 'N/A'];
-      const RISK_OPTIONS = ['Low', 'Low to Moderate', 'Moderate', 'Moderate to High', 'High'];
-
-      const CHECKLIST_SECTIONS = {
-        A: 'A. GEDUNG TERMINAL, PERKANTORAN, DAN TENAN',
-        B: 'B. SISI UDARA (AIRSIDE)',
-        C: 'C. SEKITAR BANDAR UDARA (SURROUNDING AREA / KKOP)'
-      };
-
-      const AIRPORTS_34 = [
-        // Regional I (4 Bandara)
-        { code: 'CGK', name: 'Soekarno-Hatta (Tangerang)', region: 'I' },
-        { code: 'HLP', name: 'Halim Perdanakusuma (Jakarta)', region: 'I' },
-        { code: 'BDO', name: 'Husein Sastranegara (Bandung)', region: 'I' },
-        { code: 'KJT', name: 'Kertajati (Majalengka)', region: 'I' },
-        // Regional II (4 Bandara)
-        { code: 'DPS', name: 'I Gusti Ngurah Rai (Bali)', region: 'II' },
-        { code: 'LOP', name: 'Zainuddin Abdul Madjid (Lombok)', region: 'II' },
-        { code: 'KOE', name: 'El Tari (Kupang)', region: 'II' },
-        { code: 'BWI', name: 'Banyuwangi (Banyuwangi)', region: 'II' },
-        // Regional III (11 Bandara)
-        { code: 'KNO', name: 'Kualanamu (Deli Serdang)', region: 'III' },
-        { code: 'BTJ', name: 'Sultan Iskandar Muda (Banda Aceh)', region: 'III' },
-        { code: 'PDG', name: 'Minangkabau (Padang)', region: 'III' },
-        { code: 'PKU', name: 'Sultan Syarif Kasim II (Pekanbaru)', region: 'III' },
-        { code: 'PLM', name: 'Sultan Mahmud Badaruddin II (Palembang)', region: 'III' },
-        { code: 'PNK', name: 'Supadio (Pontianak)', region: 'III' },
-        { code: 'DJB', name: 'Sultan Thaha (Jambi)', region: 'III' },
-        { code: 'PGK', name: 'Depati Amir (Pangkalpinang)', region: 'III' },
-        { code: 'TJQ', name: 'H.A.S. Hanandjoeddin (Tanjung Pandan)', region: 'III' },
-        { code: 'TKG', name: 'Radin Inten II (Lampung)', region: 'III' },
-        { code: 'TNJ', name: 'Raja Haji Fisabilillah (Tanjung Pinang)', region: 'III' },
-        // Regional IV (6 Bandara)
-        { code: 'SUB', name: 'Juanda (Surabaya)', region: 'IV' },
-        { code: 'YIA', name: 'Yogyakarta International Airport (Kulon Progo)', region: 'IV' },
-        { code: 'SRG', name: 'Jenderal Ahmad Yani (Semarang)', region: 'IV' },
-        { code: 'SOC', name: 'Adi Soemarmo (Solo)', region: 'IV' },
-        { code: 'JOG', name: 'Adisutjipto (Yogyakarta)', region: 'IV' },
-        { code: 'PWL', name: 'Jenderal Besar Soedirman (Purbalingga)', region: 'IV' },
-        // Regional V (5 Bandara)
-        { code: 'UPG', name: 'Sultan Hasanuddin (Makassar)', region: 'V' },
-        { code: 'BPN', name: 'SAMS Sepinggan (Balikpapan)', region: 'V' },
-        { code: 'MDC', name: 'Sam Ratulangi (Manado)', region: 'V' },
-        { code: 'BDJ', name: 'Syamsudin Noor (Banjarmasin)', region: 'V' },
-        { code: 'AMQ', name: 'Pattimura (Ambon)', region: 'V' },
-        // Regional VI (4 Bandara)
-        { code: 'DJJ', name: 'Sentani (Jayapura)', region: 'VI' },
-        { code: 'BIK', name: 'Frans Kaisiepo (Biak)', region: 'VI' },
-        { code: 'TIM', name: 'Mozes Kilangin (Timika)', region: 'VI' },
-        { code: 'SOQ', name: 'Domine Eduard Osok (Sorong)', region: 'VI' }
-      ];
-
-      // 41 Item Checklist Resmi (A: 17 item, B: 20 item, C: 4 item)
-      const MASTER_CHECKLIST_ITEMS = [
-        // A. GEDUNG TERMINAL, PERKANTORAN, DAN TENAN (17 Item)
-        ['A.1.1', 'Sistem Kelistrikan', 'Pemeriksaan Panel MDP/SDP & Instalasi Listrik', 'Cek suhu terminal (thermography), kebersihan panel, penguncian pintu, label sirkuit, dan proteksi kabel', 'PUIL 2020 & NFPA 70B: Panel tertutup rapat, tidak ada hot spot, bebas barang mudah terbakar', 'Belum Dinilai', 'Low', ''],
-        ['A.1.2', 'Sistem Kelistrikan', 'Kesiapan Sumber Daya Cadangan (Genset & UPS)', 'Uji fungsi AMF/ATS, level BBM, aki starter, serta performa UPS pada sistem kritis terminal', 'Switchover genset < 15 detik, UPS aktif tanpa alarm gangguan', 'Belum Dinilai', 'Low', ''],
-        ['A.1.3', 'Sistem Kelistrikan', 'Sistem Proteksi Petir & Pembumian (Grounding)', 'Pemeriksaan terminasi penangkal petir, konduktor penyalur, bak kontrol, dan nilai tahanan grounding', 'Permenaker 31/2015: Koneksi utuh dan tahanan pembumian <= 5 Ohm', 'Belum Dinilai', 'Low', ''],
-        ['A.2.1', 'Struktur & Bangunan', 'Kekedapan Atap, Skylight & Saluran Talang Air', 'Inspeksi kebocoran dak beton, sealant skylight, serta kelancaran talang/roof drain menghadapi hujan', 'Atap kedap air, talang bersih bebas sampah/genangan', 'Belum Dinilai', 'Low', ''],
-        ['A.2.2', 'Struktur & Bangunan', 'Kondisi Plafon, Dinding & Fasad Bangunan', 'Cek panel plafon longgar/terbuka, retakan dinding, serta kekokohan kaca dan elemen fasad', 'Tidak ada plafon terbuka/berpotensi jatuh dan struktur aman', 'Belum Dinilai', 'Low', ''],
-        ['A.2.3', 'Struktur & Bangunan', 'Kondisi Lantai, Tangga, Ramp & Railing', 'Pemeriksaan keramik pecah/licin, perbedaan elevasi lantai, anti-slip tangga, dan kekuatan handrail', 'Permukaan rata, tidak licin, dan bebas bahaya slip/trip/fall', 'Belum Dinilai', 'Low', ''],
-        ['A.3.1', 'Proteksi Kebakaran', 'Sistem Deteksi & Alarm Kebakaran (MCFA/Detector)', 'Cek panel MCFA, smoke/heat detector, manual call point (MCP), bell dan strobo di seluruh zona', 'Panel MCFA normal (bebas fault), seluruh detector terpasang dan berfungsi', 'Belum Dinilai', 'Low', ''],
-        ['A.3.2', 'Proteksi Kebakaran', 'Sistem Hydrant, Sprinkler & Pompa Kebakaran', 'Uji tekanan hydrant, fungsi jockey/electric/diesel fire pump, ketersediaan selang & nozzle', 'Tekanan kerja memenuhi standar NFPA 14/20 dan pompa otomatis siap operasi', 'Belum Dinilai', 'Low', ''],
-        ['A.3.3', 'Proteksi Kebakaran', 'Ketersediaan & Kelayakan APAR', 'Cek tekanan gauge, segel pin, masa berlaku, penempatan sesuai jarak jangkau, dan kartu inspeksi', 'APAR dalam masa berlaku, tekanan hijau, mudah diakses dan tidak terhalang', 'Belum Dinilai', 'Low', ''],
-        ['A.4.1', 'Transportasi Vertikal', 'Kelaikan Lift, Eskalator & Travelator', 'Cek sertifikat riksa uji K3, tombol emergency stop, comb plate, handrail, dan interlock pintu', 'Sertifikat K3 berlaku, fungsi pengaman aktif, operasi halus tanpa anomali', 'Belum Dinilai', 'Low', ''],
-        ['A.4.2', 'Mekanikal & BHS', 'Keandalan BHS, HVAC & Peralatan Penunjang', 'Cek emergency stop conveyor BHS, guard pengaman bagian berputar, serta suhu/sirkulasi HVAC', 'Pelindung mekanis terpasang lengkap dan logbook pemeliharaan aktif', 'Belum Dinilai', 'Low', ''],
-        ['A.5.1', 'Keselamatan Tenan', 'Instalasi Gas, Hood & Fire Suppression Tenan F&B', 'Inspeksi detektor kebocoran gas, selang/regulator LPG, pembersihan grease trap & ducting dapur', 'Instalasi gas standar, detektor aktif, dapur tenan memiliki APAR/fire blanket', 'Belum Dinilai', 'Low', ''],
-        ['A.5.2', 'Keselamatan Tenan', 'Housekeeping & Instalasi Listrik Area Tenan', 'Cek penggunaan kabel ekstensi bertumpuk, akses panel listrik tenan, dan penyimpanan barang', 'Tidak ada beban listrik berlebih dan area servis tenan rapi', 'Belum Dinilai', 'Low', ''],
-        ['A.6.1', 'Evakuasi & Darurat', 'Rambu Keluar (Exit Sign) & Lampu Darurat', 'Cek visibilitas rambu exit bercahaya dan durasi backup baterai emergency lamp saat listrik padam', 'Rambu exit menyala jelas dan lampu darurat berfungsi penuh', 'Belum Dinilai', 'Low', ''],
-        ['A.6.2', 'Evakuasi & Darurat', 'Kelancaran Jalur Evakuasi, Pintu Darurat & Titik Kumpul', 'Pastikan jalur evakuasi bebas barang bekas, pintu darurat mudah dibuka (panic bar), pencahayaan cukup', 'Jalur evakuasi bebas hambatan 100% dan titik kumpul terpasang jelas', 'Belum Dinilai', 'Low', ''],
-        ['A.7.1', 'Keamanan & Fasilitas Publik', 'Pengamanan Area Parkir, Curbside & Marka Jalan', 'Cek marka penyeberangan, rambu lalu lintas, penerangan parkir, serta pembatas pejalan kaki', 'Marka jelas, pencahayaan memadai, dan arus kendaraan-pejalan kaki aman', 'Belum Dinilai', 'Low', ''],
-        ['A.7.2', 'Kesehatan & Lingkungan', 'Kesiapan Posko Kesehatan, Sanitasi & Pengelolaan Limbah', 'Cek ketersediaan ruang P3K/AED, kebersihan toilet, kualitas air bersih, dan tempat sampah terpilah', 'Fasilitas P3K/AED siap pakai dan sanitasi memenuhi standar', 'Belum Dinilai', 'Low', ''],
-
-        // B. SISI UDARA (AIRSIDE) (20 Item)
-        ['B.1.1', 'Perkerasan Sisi Udara', 'Kondisi Permukaan Runway (Aspal/Beton)', 'Inspeksi keretakan, ravelling, spalling, rutting, rubber deposit, dan potensi FOD di runway', 'CASR 139 / PR 21/2023: Permukaan utuh, bebas FOD, kekesatan memenuhi standar', 'Belum Dinilai', 'Low', ''],
-        ['B.1.2', 'Perkerasan Sisi Udara', 'Kondisi Permukaan Taxiway & Apron', 'Inspeksi alligator crack, pothole, joint sealant, dan kebersihan apron dari tumpahan oli/bahan bakar', 'Perkerasan layak operasi tanpa kerusakan struktural atau tumpahan licin', 'Belum Dinilai', 'Low', ''],
-        ['B.1.3', 'Perkerasan Sisi Udara', 'Kondisi Runway Strip, RESA & Shoulder', 'Cek kerataan permukaan, tinggi rumput, bebas genangan, serta tidak ada objek non-frangible', 'Runway strip & RESA rata, terawat, bebas penghalang', 'Belum Dinilai', 'Low', ''],
-        ['B.1.4', 'Marka & Rambu Airside', 'Kejelasan Marka Runway, Taxiway & Apron', 'Pemeriksaan visibilitas centerline, threshold, aiming point, holding position, dan parking stand', 'Marka terang, tidak pudar, sesuai dimensi MOS CASR Part 139', 'Belum Dinilai', 'Low', ''],
-        ['B.1.5', 'Marka & Rambu Airside', 'Kondisi Rambu Sisi Udara (Mandatory & Info Sign)', 'Cek pencahayaan internal rambu, kekokohan tiang frangible, dan keterbacaan siang/malam', 'Seluruh rambu menyala normal, bersih, dan frangible', 'Belum Dinilai', 'Low', ''],
-        ['B.1.6', 'Pengendalian FOD', 'Program Inspeksi & Kebersihan FOD Movement Area', 'Cek jadwal FOD sweep, ketersediaan FOD bin di apron, dan kepatuhan housekeeping GSE', 'Area pergerakan bersih dari FOD dan jadwal sweep terdokumentasi', 'Belum Dinilai', 'Low', ''],
-        ['B.1.7', 'Drainase Sisi Udara', 'Kelancaran Drainase & Penutup Saluran Airside', 'Inspeksi saluran terbuka/tertutup, grill penutup kuat dilalui beban, bebas sedimentasi/genangan', 'Tidak ada genangan air (standing water) pada movement area saat hujan', 'Belum Dinilai', 'Low', ''],
-        ['B.2.1', 'Alat Bantu Visual (AFL)', 'Keandalan Runway, Taxiway & Approach Lighting', 'Cek persentase lampu menyala, kesesuaian warna/intensitas, dan keandalan CCR di substation', 'Ketersediaan lampu AFL memenuhi batas minimum MOS CASR Part 139', 'Belum Dinilai', 'Low', ''],
-        ['B.2.2', 'Alat Bantu Visual (AFL)', 'Kalibrasi & Fungsi PAPI / VASI dan Wind Direction Indicator', 'Cek sudut elevasi PAPI, lampu iluminasi windsock, dan kondisi fisik kain windsock', 'PAPI terkalibrasi/berfungsi penuh dan windsock utuh terlihat jelas', 'Belum Dinilai', 'Low', ''],
-        ['B.2.3', 'Alat Bantu Visual (AFL)', 'Penerangan Apron (Apron Floodlight) & Catu Daya Sekunder', 'Cek tingkat iluminasi (lux) apron malam hari dan waktu pindah catu daya sekunder AFL', 'Iluminasi apron merata dan switchover daya sekunder sesuai standar', 'Belum Dinilai', 'Low', ''],
-        ['B.3.1', 'Operasi Apron & GSE', 'Disiplin Lalu Lintas Kendaraan & Parkir GSE', 'Cek kepatuhan batas kecepatan, jalur servis (service road), stiker laik operasi & TIM/SIM apron', 'Kendaraan/GSE laik operasi, terparkir di staging area yang ditentukan', 'Belum Dinilai', 'Low', ''],
-        ['B.3.2', 'Operasi Apron & GSE', 'Keselamatan Pengoperasian Garbarata (Aviobridge)', 'Cek fungsi auto-leveling, canopy, alarm gerak, sertifikat operator, dan kondisi roda/struktur', 'Garbarata laik operasi dan seluruh fitur pengaman aktif', 'Belum Dinilai', 'Low', ''],
-        ['B.3.3', 'Operasi Apron & GSE', 'Prosedur Refuelling & Ketersediaan APAR Apron', 'Cek bonding/grounding saat pengisian avtur, jarak aman zona bahan bakar, dan kesiapan APAR beroda', 'Prosedur refuelling aman dan APAR apron siap di setiap stand', 'Belum Dinilai', 'Low', ''],
-        ['B.4.1', 'ARFF / PKP-PK', 'Kesiapan Kendaraan Utama & Pendukung PKP-PK', 'Cek kesesuaian kategori PKP-PK, uji pompa/turret, stok foam/air/DCP, dan response time', 'Kategori PKP-PK terpenuhi penuh dan response time <= 3 menit', 'Belum Dinilai', 'Low', ''],
-        ['B.4.2', 'ARFF / PKP-PK', 'Kompetensi Personel, APD & Komunikasi Darurat PKP-PK', 'Cek jadwal jaga/lisensi personel, kelengkapan baju tahan api/SCBA, dan crash alarm/radio', 'Personel berlisensi aktif, APD lengkap, komunikasi darurat lancar', 'Belum Dinilai', 'Low', ''],
-        ['B.5.1', 'Manajemen Bahaya Satwa', 'Pengendalian Wildlife Hazard & Bird Strike', 'Cek pemantauan rutin satwa liar, peralatan pengusir burung, dan pencatatan insiden wildlife', 'Program Wildlife Hazard Management aktif dan habitat pemicu terkendali', 'Belum Dinilai', 'Low', ''],
-        ['B.5.2', 'Pengamanan Perimeter', 'Integritas Pagar Perimeter & Jalan Inspeksi', 'Inspeksi pagar rusak/berlubang, kawat berduri, akses pintu airside, dan kondisi jalan patroli', 'Perimeter utuh tanpa celah intrusi orang maupun satwa', 'Belum Dinilai', 'Low', ''],
-        ['B.6.1', 'Proyek & Pekerjaan Airside', 'Kepatuhan MOWP, Barikade & Penerbitan NOTAM', 'Cek penandaan area kerja, lampu penghalang (unserviceability light), dan validitas NOTAM aktif', 'Setiap pekerjaan airside memiliki MOWP, barikade standar, dan NOTAM', 'Belum Dinilai', 'Low', ''],
-        ['B.6.2', 'Dokumen & SMS', 'Pemutakhiran Aerodrome Manual, AEP & Pelaporan Bahaya', 'Cek ketersediaan dokumen AEP terbaru, kanal hazard reporting, dan tindak lanjut safety meeting', 'Dokumen mutakhir dan sistem pelaporan keselamatan aktif berjalan', 'Belum Dinilai', 'Low', ''],
-        ['B.6.3', 'Cuaca & Informasi', 'Koordinasi Info Cuaca Ekstrem & Runway Surface Condition', 'Cek prosedur pelaporan GRF/RWYCC saat hujan lebat serta koordinasi dengan AirNav & BMKG', 'Pelaporan kondisi permukaan runway (RWYCC) berjalan cepat dan akurat', 'Belum Dinilai', 'Low', ''],
-
-        // C. SEKITAR BANDAR UDARA (SURROUNDING AREA / KKOP) (4 Item)
-        ['C.1.1', 'KKOP & Obstacle', 'Pemantauan Bangunan, Crane & Pepohonan di Area KKOP', 'Inspeksi visual/survei obstacle baru pada permukaan pendekatan, lepas landas, dan transisi', 'Tidak ada obstacle melampaui batas KKOP tanpa izin & evaluasi keselamatan', 'Belum Dinilai', 'Low', ''],
-        ['C.1.2', 'KKOP & Obstacle', 'Kondisi Lampu Penghalang (Obstacle Light)', 'Cek fungsi menyala lampu penghalang merah pada menara, gedung tinggi, dan crane sekitar bandara', 'Seluruh obstacle light menyala normal pada malam hari/visibilitas rendah', 'Belum Dinilai', 'Low', ''],
-        ['C.2.1', 'Gangguan Operasi', 'Pengendalian Laser, Layang-Layang, Drone & Balon Udara', 'Cek koordinasi sosialisasi dengan aparat/masyarakat sekitar dan mekanisme pelaporan gangguan', 'Upaya pencegahan & koordinasi penertiban gangguan penerbangan berjalan aktif', 'Belum Dinilai', 'Low', ''],
-        ['C.2.2', 'Lingkungan Sekitar', 'Pemantauan TPA Sampah, Pembakaran Lahan & Asap', 'Cek potensi sumber asap atau titik kumpul burung (TPA/tambak) dalam radius 13 km bandara', 'Tidak ada aktivitas pembakaran/TPA liar yang mengganggu visibilitas atau memicu burung', 'Belum Dinilai', 'Low', '']
-      ];
-
-      /* ================================================================
-       * C. STATE APLIKASI & HELPER DOMAIN
-       * ================================================================ */
-      const savedSyncCfg = Storage.get('nataru_sync_cfg_v27', null) || {};
-      const state = {
-        webAppUrl: savedSyncCfg.webAppUrl || DEFAULT_WEB_APP_URL,
-        apiSecret: savedSyncCfg.apiSecret || DEFAULT_API_SECRET,
-        autoSync: Boolean(savedSyncCfg.autoSync),
-        autoSyncTimer: null,
-        theme: Storage.get('nataru_theme_v27', 'injourney'),
-        activeTab: 'summary',
-        regionFilter: 'ALL',
-        airportFilter: 'ALL',
-        checklistAirport: 'CGK',
-        sectionFilter: 'ALL',
-        capStatusFilter: 'ALL',
-        searchQuery: '',
-        summaryTableMode: 'bandara',
-        connStatus: 'checking',
-        connVersion: '',
-        connCaps: [],
-        isSyncing: false,
-        hasLiveSync: Storage.get('nataru_has_live_sync_v28', false),
-        liveSyncProgress: { active: false, done: 0, total: 0, current: '' },
-        airportSheets: Storage.get('nataru_airport_sheets_v27', {}),
-        checklistsByAirport: Storage.get('nataru_checklists_v27', {}),
-        metaByAirport: Storage.get('nataru_meta_v27', {}),
-        dirtyCodesByAirport: Storage.get('nataru_dirty_codes_v27', {}),
-        dirtyMetaByAirport: Storage.get('nataru_dirty_meta_v27', {}),
-        capList: Storage.get('nataru_cap_v27', []),
-        syncLogs: [],
-        editingCapId: null,
-        deleteTargetId: null
-      };
-
-      function addLog(airport, action, message) {
-        state.syncLogs.unshift({
-          time: nowTime(),
-          airport: airport || 'SYS',
-          action: action || 'INFO',
-          message: String(message || '')
-        });
-        if (state.syncLogs.length > 100) state.syncLogs.length = 100;
-        if (typeof renderSyncLogs === 'function') renderSyncLogs();
-      }
-
-      function getAirportObj(code) {
-        const c = String(code || '').toUpperCase().trim();
-        return AIRPORTS_34.find(function (a) { return a.code === c; }) || { code: c || 'N/A', name: c || 'Bandara', region: '-' };
-      }
-
-      function getAirportChecklist(code) {
-        if (!state.checklistsByAirport[code] || !Array.isArray(state.checklistsByAirport[code]) || !state.checklistsByAirport[code].length) {
-          state.checklistsByAirport[code] = MASTER_CHECKLIST_ITEMS.map(function (row) {
-            return {
-              kode: row[0],
-              section: String(row[0]).charAt(0).toUpperCase(),
-              kelompok: row[1],
-              kegiatan: row[2],
-              lingkup: row[3],
-              kriteria: row[4],
-              status: row[5] || 'Belum Dinilai',
-              risiko: row[6] || 'Low',
-              keterangan: row[7] || '',
-              updatedAt: ''
-            };
-          });
-        }
-        return state.checklistsByAirport[code];
-      }
-
-      function getAirportMeta(code) {
-        if (!state.metaByAirport[code]) {
-          const ap = getAirportObj(code);
-          state.metaByAirport[code] = {
-            namaBandara: ap.code + ' - ' + ap.name,
-            tanggalPemeriksaan: '',
-            dasarSuratEdaran: '',
-            timInspeksi: ''
-          };
-        }
-        return state.metaByAirport[code];
-      }
-
-      function getDirtyCodes(code) {
-        const arr = state.dirtyCodesByAirport[code];
-        return Array.isArray(arr) ? arr : [];
-      }
-
-      function markCodeDirty(code, itemKode) {
-        const list = getDirtyCodes(code).slice();
-        if (list.indexOf(itemKode) === -1) list.push(itemKode);
-        state.dirtyCodesByAirport[code] = list;
-        Storage.set('nataru_checklists_v27', state.checklistsByAirport);
-        Storage.set('nataru_dirty_codes_v27', state.dirtyCodesByAirport);
-        if (typeof updateDirtyBadge === 'function') updateDirtyBadge();
-      }
-
-      function clearDirtyCodes(code, codesArr) {
-        const removeSet = {};
-        (codesArr || []).forEach(function (k) { removeSet[String(k).toUpperCase().trim()] = true; });
-        const rem = getDirtyCodes(code).filter(function (k) { return !removeSet[String(k).toUpperCase().trim()]; });
-        state.dirtyCodesByAirport[code] = rem;
-        Storage.set('nataru_dirty_codes_v27', state.dirtyCodesByAirport);
-        if (typeof updateDirtyBadge === 'function') updateDirtyBadge();
-      }
-
-      function getTotalDirtyCount() {
-        let total = 0;
-        Object.keys(state.dirtyCodesByAirport).forEach(function (k) {
-          if (Array.isArray(state.dirtyCodesByAirport[k])) total += state.dirtyCodesByAirport[k].length;
-        });
-        Object.keys(state.dirtyMetaByAirport).forEach(function (k) {
-          if (state.dirtyMetaByAirport[k]) total += 1;
-        });
-        return total;
-      }
-
-      /* ================================================================
-       * D. KONEKSI FETCH + JSONP FALLBACK KE GOOGLE APPS SCRIPT
+       * D. KOMUNIKASI GOOGLE APPS SCRIPT (JSONP BEBAS CORS + POST)
        * ================================================================ */
       function setSyncing(flag) {
-        state.isSyncing = Boolean(flag);
+        state.isSyncing = flag;
         const icon = document.getElementById('syncNowIcon');
-        if (icon) icon.classList.toggle('animate-spin', state.isSyncing);
+        if (icon) {
+          if (flag) icon.classList.add('animate-spin');
+          else icon.classList.remove('animate-spin');
+        }
         updateConnBadge();
       }
 
-      function buildAppsScriptUrl(params) {
-        const baseUrl = String(state.webAppUrl || '').trim();
-        const qs = Object.keys(params || {}).map(function (k) {
-          return encodeURIComponent(k) + '=' + encodeURIComponent(params[k] === undefined || params[k] === null ? '' : String(params[k]));
-        });
-        qs.push('_t=' + Date.now());
-        return baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + qs.join('&');
-      }
-
-      function callAppsScriptFetch(params, timeoutMs) {
-        const baseUrl = String(state.webAppUrl || '').trim();
-        if (!baseUrl || baseUrl.indexOf('/exec') === -1) {
-          return Promise.reject(new Error('URL Web App (/exec) belum valid.'));
-        }
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 22000) : null;
-        const url = buildAppsScriptUrl(params);
-        return fetch(url, {
-          method: 'GET',
-          mode: 'cors',
-          redirect: 'follow',
-          credentials: 'omit',
-          cache: 'no-store',
-          signal: controller ? controller.signal : undefined
-        }).then(function (res) {
-          if (timer) clearTimeout(timer);
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return res.json();
-        }).catch(function (err) {
-          if (timer) clearTimeout(timer);
-          throw err;
-        });
-      }
-
-      function callAppsScriptJsonpRaw(params, timeoutMs) {
+      function callAppsScriptJsonp(params, timeoutMs) {
         return new Promise(function (resolve, reject) {
-          const baseUrl = String(state.webAppUrl || '').trim();
-          if (!baseUrl || baseUrl.indexOf('/exec') === -1) {
-            return reject(new Error('URL Web App (/exec) belum valid.'));
+          const base = String(state.webAppUrl || '').trim();
+          if (!base || base.indexOf('https://script.google.com/') !== 0) {
+            return reject(new Error('URL Web App Apps Script belum valid.'));
           }
-          const cbName = '__gs_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
-          const script = document.createElement('script');
-          let done = false;
-
-          const cleanup = function () {
-            if (script.parentNode) script.parentNode.removeChild(script);
-            try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-          };
-
-          const timer = setTimeout(function () {
-            if (done) return;
-            done = true;
-            cleanup();
-            reject(new Error('Timeout koneksi Web App Google Apps Script.'));
-          }, timeoutMs || 22000);
-
-          window[cbName] = function (data) {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            cleanup();
-            resolve(data);
-          };
-
+          const cbName = '__nataru_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
           const qs = Object.keys(params || {}).map(function (k) {
             return encodeURIComponent(k) + '=' + encodeURIComponent(params[k] === undefined || params[k] === null ? '' : String(params[k]));
           });
           qs.push('callback=' + encodeURIComponent(cbName));
           qs.push('_t=' + Date.now());
-          script.src = baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + qs.join('&');
-          script.onerror = function () {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
+          const url = base + (base.indexOf('?') === -1 ? '?' : '&') + qs.join('&');
+
+          let scriptEl = null;
+          let timer = null;
+          const cleanup = function () {
+            if (timer) clearTimeout(timer);
+            try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+            if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+          };
+          window[cbName] = function (data) {
             cleanup();
-            reject(new Error('Gagal memuat Web App (cek URL /exec & Access: Anyone).'));
+            resolve(data);
           };
-          document.head.appendChild(script);
+          timer = setTimeout(function () {
+            cleanup();
+            reject(new Error('Timeout menghubungi Google Apps Script (' + Math.round((timeoutMs || 18000) / 1000) + ' dtk).'));
+          }, timeoutMs || 18000);
+
+          scriptEl = document.createElement('script');
+          scriptEl.src = url;
+          scriptEl.async = true;
+          scriptEl.onerror = function () {
+            cleanup();
+            reject(new Error('Gagal memuat Web App Apps Script. Pastikan Deploy: Execute as Me, Access: Anyone.'));
+          };
+          document.head.appendChild(scriptEl);
         });
       }
 
-      // Gunakan Fetch CORS lebih dulu (lebih andal di browser HP), lalu fallback ke JSONP
-      async function callAppsScriptJsonp(params, timeoutMs) {
-        const t = Math.max(timeoutMs || 22000, 18000);
+      async function pingWebApp(silent) {
+        if (!silent) {
+          state.connStatus = 'checking';
+          updateConnBadge();
+        }
         try {
-          return await callAppsScriptFetch(params, t);
-        } catch (fetchErr) {
-          return await callAppsScriptJsonpRaw(params, t);
-        }
-      }
-
-      async function pingWebApp(showToastFlag) {
-        const maxAttempts = 2;
-        let lastErr = null;
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-          try {
-            const data = await callAppsScriptJsonp({ action: 'PING' }, 20000);
-            if (data && data.status === 'ONLINE') {
-              const caps = Array.isArray(data.capabilities) ? data.capabilities : [];
-              const isFull = caps.indexOf('REPAIR_CHECKLIST_LAYOUT') !== -1 && caps.indexOf('VERIFY_READBACK') !== -1;
-              state.connStatus = isFull ? 'online' : 'outdated';
-              state.connVersion = data.version || '';
-              state.connCaps = caps;
-              updateConnBadge();
-              if (showToastFlag) {
-                showToast('Web App ONLINE (' + (state.connVersion || 'v2.7') + ').', isFull ? 'success' : 'warning');
-              }
-              return data;
-            }
-            throw new Error('Respons PING tidak valid.');
-          } catch (err) {
-            lastErr = err;
-            if (attempt < maxAttempts) {
-              await new Promise(function (r) { setTimeout(r, 1500); });
-            }
+          const data = await callAppsScriptJsonp({ action: 'PING' }, 12000);
+          if (data && data.status === 'ONLINE') {
+            state.connVersion = data.version || '';
+            state.connCaps = Array.isArray(data.capabilities) ? data.capabilities : [];
+            const hasFull = state.connCaps.indexOf('REPAIR_CHECKLIST_LAYOUT') !== -1 && state.connCaps.indexOf('VERIFY_READBACK') !== -1;
+            state.connStatus = hasFull ? 'online' : 'outdated';
+            updateConnBadge();
+            if (!silent) addLog('SYS', 'PING', 'Web App ONLINE (' + (state.connVersion || 'versi lama') + ').');
+            return data;
           }
-        }
-        state.connStatus = 'offline';
-        state.connVersion = '';
-        updateConnBadge();
-        if (showToastFlag && lastErr) showToast('Web App offline: ' + lastErr.message, 'warning');
-        return null;
-      }
-
-      /* ================================================================
-       * E. EKSPOR CSV & EXCEL (.XLSX)
-       * ================================================================ */
-      function downloadCsv(filename, rows) {
-        const csv = rows.map(function (r) {
-          return r.map(function (cell) {
-            const s = String(cell === null || cell === undefined ? '' : cell).replace(/"/g, '""');
-            return '"' + s + '"';
-          }).join(',');
-        }).join('\r\n');
-        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.setAttribute('href', url);
-        link.setAttribute('download', filename);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        showToast('File CSV "' + filename + '" diunduh.', 'success');
-      }
-
-      function computeSummaryDatasets() {
-        const bandaraRows = AIRPORTS_34.map(function (ap) {
-          const st = computeAirportStats(ap.code);
-          const caps = state.capList.filter(function (c) { return c.airport === ap.code; });
-          const openCnt = caps.filter(function (c) { return c.statusPenyelesaian === 'Open'; }).length;
-          const progCnt = caps.filter(function (c) { return c.statusPenyelesaian === 'In Progress'; }).length;
-          const capPct = st.totalCap ? Math.round((st.closed / st.totalCap) * 100) : 100;
-          return {
-            code: ap.code,
-            name: ap.name,
-            region: ap.region,
-            assessed: st.assessedCount,
-            applicableItems: st.applicableItems,
-            naCount: st.naCount,
-            totalItems: st.totalItems,
-            compliance: st.compliance,
-            totalCap: st.totalCap,
-            open: openCnt,
-            inProgress: progCnt,
-            closed: st.closed,
-            overdue: st.overdue,
-            highOpen: st.highOpen,
-            capPct: capPct,
-            okCount: st.okCount,
-            partialCount: st.partialCount
-          };
-        });
-
-        const regionalRows = ['I', 'II', 'III', 'IV', 'V', 'VI'].map(function (reg) {
-          const sub = bandaraRows.filter(function (b) { return b.region === reg; });
-          let assessed = 0, totalItems = 0, applicableItems = 0, naCount = 0, scoreSum = 0;
-          let totalCap = 0, open = 0, inProgress = 0, closed = 0, overdue = 0, highOpen = 0;
-          sub.forEach(function (b) {
-            assessed += b.assessed;
-            totalItems += b.totalItems;
-            applicableItems += b.applicableItems;
-            naCount += b.naCount;
-            scoreSum += (b.okCount + b.partialCount * 0.5);
-            totalCap += b.totalCap;
-            open += b.open;
-            inProgress += b.inProgress;
-            closed += b.closed;
-            overdue += b.overdue;
-            highOpen += b.highOpen;
-          });
-          return {
-            region: 'Regional ' + reg,
-            regionCode: reg,
-            airportCount: sub.length,
-            assessed: assessed,
-            applicableItems: applicableItems,
-            naCount: naCount,
-            totalItems: totalItems,
-            compliance: assessed ? Math.round((scoreSum / assessed) * 100) : 0,
-            totalCap: totalCap,
-            open: open,
-            inProgress: inProgress,
-            closed: closed,
-            overdue: overdue,
-            highOpen: highOpen,
-            capPct: totalCap ? Math.round((closed / totalCap) * 100) : 100
-          };
-        });
-
-        let cAssessed = 0, cTotalItems = 0, cApplicable = 0, cNaCount = 0, cScoreSum = 0;
-        let cTotalCap = 0, cOpen = 0, cInProgress = 0, cClosed = 0, cOverdue = 0, cHighOpen = 0;
-        bandaraRows.forEach(function (b) {
-          cAssessed += b.assessed;
-          cTotalItems += b.totalItems;
-          cApplicable += b.applicableItems;
-          cNaCount += b.naCount;
-          cScoreSum += (b.okCount + b.partialCount * 0.5);
-          cTotalCap += b.totalCap;
-          cOpen += b.open;
-          cInProgress += b.inProgress;
-          cClosed += b.closed;
-          cOverdue += b.overdue;
-          cHighOpen += b.highOpen;
-        });
-
-        const korporasiRow = {
-          entitas: 'Korporasi (Total 34 Bandara)',
-          airportCount: AIRPORTS_34.length,
-          assessed: cAssessed,
-          applicableItems: cApplicable,
-          naCount: cNaCount,
-          totalItems: cTotalItems,
-          compliance: cAssessed ? Math.round((cScoreSum / cAssessed) * 100) : 0,
-          totalCap: cTotalCap,
-          open: cOpen,
-          inProgress: cInProgress,
-          closed: cClosed,
-          overdue: cOverdue,
-          highOpen: cHighOpen,
-          capPct: cTotalCap ? Math.round((cClosed / cTotalCap) * 100) : 100
-        };
-
-        return { bandaraRows: bandaraRows, regionalRows: regionalRows, korporasiRow: korporasiRow };
-      }
-
-      /* Kalkulasi Rinci: (1) Status per Area A/B/C & (2) Profil Risiko & Status CAP */
-      function computeDetailedAreaAndRiskSummary(airportCodes) {
-        const codeSet = {};
-        airportCodes.forEach(function (c) { codeSet[c] = true; });
-
-        const areaKeys = ['A', 'B', 'C'];
-        const areaLabels = {
-          A: 'A. Gedung Terminal, Perkantoran, dan Tenan',
-          B: 'B. Sisi Udara (Airside)',
-          C: 'C. Sekitar Bandar Udara (Surrounding Area / KKOP)'
-        };
-        const areaStats = {};
-        areaKeys.forEach(function (k) {
-          areaStats[k] = {
-            code: k,
-            label: areaLabels[k],
-            total: 0,
-            applicableTotal: 0,
-            sesuai: 0,
-            sebagian: 0,
-            tidakSesuai: 0,
-            na: 0,
-            belum: 0,
-            compliance: 0
-          };
-        });
-
-        const riskCategories = ['High', 'Moderate to High', 'Moderate', 'Low to Moderate', 'Low'];
-        const riskStats = {};
-        riskCategories.forEach(function (rk) {
-          riskStats[rk] = {
-            risk: rk,
-            checklistTemuan: 0,
-            capOpen: 0,
-            capInProgress: 0,
-            capClosed: 0,
-            capOverdue: 0
-          };
-        });
-
-        const normalizeRiskKey = function (raw) {
-          const s = String(raw || '').toLowerCase().trim();
-          if (s === 'high') return 'High';
-          if (s === 'moderate to high') return 'Moderate to High';
-          if (s === 'moderate') return 'Moderate';
-          if (s === 'low to moderate') return 'Low to Moderate';
-          return 'Low';
-        };
-
-        airportCodes.forEach(function (code) {
-          const items = getAirportChecklist(code);
-          items.forEach(function (it) {
-            const sec = it.section && areaStats[it.section] ? it.section : 'A';
-            const a = areaStats[sec];
-            a.total++;
-            const st = String(it.status || '').toLowerCase().trim();
-            if (st === 'n/a') {
-              // Item N/A dihitung sebagai N/A (bukan Belum Dinilai & tidak masuk pembilang/penyebut kepatuhan)
-              a.na++;
-            } else {
-              a.applicableTotal++;
-              if (st === 'sesuai') a.sesuai++;
-              else if (st === 'sebagian sesuai') {
-                a.sebagian++;
-                riskStats[normalizeRiskKey(it.risiko)].checklistTemuan++;
-              } else if (st === 'tidak sesuai') {
-                a.tidakSesuai++;
-                riskStats[normalizeRiskKey(it.risiko)].checklistTemuan++;
-              } else {
-                a.belum++;
-              }
-            }
-          });
-        });
-
-        state.capList.forEach(function (c) {
-          if (!codeSet[c.airport]) return;
-          const rk = normalizeRiskKey(c.tingkatRisiko);
-          const st = String(c.statusPenyelesaian || '').toLowerCase().trim();
-          if (st === 'open') riskStats[rk].capOpen++;
-          else if (st === 'in progress') riskStats[rk].capInProgress++;
-          else if (st === 'closed') riskStats[rk].capClosed++;
-          else if (st === 'overdue') riskStats[rk].capOverdue++;
-        });
-
-        const areaRows = areaKeys.map(function (k) {
-          const a = areaStats[k];
-          const denom = a.sesuai + a.sebagian + a.tidakSesuai;
-          a.compliance = denom ? (((a.sesuai + a.sebagian * 0.5) / denom) * 100) : 0;
-          return a;
-        });
-
-        const areaTotal = {
-          label: 'TOTAL KESELURUHAN',
-          total: 0, applicableTotal: 0, sesuai: 0, sebagian: 0, tidakSesuai: 0, na: 0, belum: 0, compliance: 0
-        };
-        areaRows.forEach(function (a) {
-          areaTotal.total += a.total;
-          areaTotal.applicableTotal += a.applicableTotal;
-          areaTotal.sesuai += a.sesuai;
-          areaTotal.sebagian += a.sebagian;
-          areaTotal.tidakSesuai += a.tidakSesuai;
-          areaTotal.na += a.na;
-          areaTotal.belum += a.belum;
-        });
-        const tDenom = areaTotal.sesuai + areaTotal.sebagian + areaTotal.tidakSesuai;
-        areaTotal.compliance = tDenom ? (((areaTotal.sesuai + areaTotal.sebagian * 0.5) / tDenom) * 100) : 0;
-
-        const riskRows = riskCategories.map(function (rk) { return riskStats[rk]; });
-        const riskTotal = {
-          risk: 'TOTAL TEMUAN',
-          checklistTemuan: 0, capOpen: 0, capInProgress: 0, capClosed: 0, capOverdue: 0
-        };
-        riskRows.forEach(function (r) {
-          riskTotal.checklistTemuan += r.checklistTemuan;
-          riskTotal.capOpen += r.capOpen;
-          riskTotal.capInProgress += r.capInProgress;
-          riskTotal.capClosed += r.capClosed;
-          riskTotal.capOverdue += r.capOverdue;
-        });
-
-        return { areaRows: areaRows, areaTotal: areaTotal, riskRows: riskRows, riskTotal: riskTotal };
-      }
-
-      function exportSummaryToExcel() {
-        const ds = computeSummaryDatasets();
-        const dateTag = new Date().toISOString().slice(0, 10);
-        const filename = 'Summary_Safety_Assessment_34_Bandara_' + dateTag + '.xlsx';
-
-        const korpSheetData = [{
-          'Entitas': ds.korporasiRow.entitas,
-          'Jumlah Bandara': ds.korporasiRow.airportCount,
-          'Item Dinilai': ds.korporasiRow.assessed,
-          'Item Berlaku (Non-N/A)': ds.korporasiRow.applicableItems,
-          'N/A': ds.korporasiRow.naCount,
-          'Total Item Checklist': ds.korporasiRow.totalItems,
-          'Kepatuhan (%)': ds.korporasiRow.compliance,
-          'Total CAP': ds.korporasiRow.totalCap,
-          'Open': ds.korporasiRow.open,
-          'In Progress': ds.korporasiRow.inProgress,
-          'Closed': ds.korporasiRow.closed,
-          'Overdue': ds.korporasiRow.overdue,
-          'High/Mod-High Aktif': ds.korporasiRow.highOpen,
-          'Penyelesaian CAP (%)': ds.korporasiRow.capPct
-        }];
-
-        const regSheetData = ds.regionalRows.map(function (r) {
-          return {
-            'Regional': r.region,
-            'Jumlah Bandara': r.airportCount,
-            'Item Dinilai': r.assessed,
-            'Item Berlaku (Non-N/A)': r.applicableItems,
-            'N/A': r.naCount,
-            'Total Item Checklist': r.totalItems,
-            'Kepatuhan (%)': r.compliance,
-            'Total CAP': r.totalCap,
-            'Open': r.open,
-            'In Progress': r.inProgress,
-            'Closed': r.closed,
-            'Overdue': r.overdue,
-            'High/Mod-High Aktif': r.highOpen,
-            'Penyelesaian CAP (%)': r.capPct
-          };
-        });
-
-        const bandaraSheetData = ds.bandaraRows.map(function (b) {
-          return {
-            'Kode Bandara': b.code,
-            'Nama Bandara': b.name,
-            'Regional': 'Regional ' + b.region,
-            'Item Dinilai': b.assessed,
-            'Item Berlaku (Non-N/A)': b.applicableItems,
-            'N/A': b.naCount,
-            'Total Item Checklist': b.totalItems,
-            'Kepatuhan (%)': b.compliance,
-            'Total CAP': b.totalCap,
-            'Open': b.open,
-            'In Progress': b.inProgress,
-            'Closed': b.closed,
-            'Overdue': b.overdue,
-            'High/Mod-High Aktif': b.highOpen,
-            'Penyelesaian CAP (%)': b.capPct
-          };
-        });
-
-        const capSheetData = state.capList.map(function (c) {
-          return {
-            'ID': c.id,
-            'Bandara': c.airport,
-            'Regional': 'Regional ' + getAirportObj(c.airport).region,
-            'Kode Kegiatan': c.kodeKegiatan,
-            'Uraian Temuan': c.uraianTemuan,
-            'Area / Lokasi Spesifik': c.areaLokasi,
-            'Tingkat Risiko': c.tingkatRisiko,
-            'Rencana Tindak Lanjut': c.rencanaTindakLanjut,
-            'Unit PIC': c.unitPic,
-            'Target Selesai': c.targetSelesai,
-            'Status Penyelesaian': c.statusPenyelesaian
-          };
-        });
-
-        // Sheet tambahan: Rekap per Area & Profil Risiko untuk seluruh 34 bandara
-        const allCodes = AIRPORTS_34.map(function (a) { return a.code; });
-        const detailAll = computeDetailedAreaAndRiskSummary(allCodes);
-        const areaSheetData = detailAll.areaRows.map(function (a) {
-          return {
-            'Area Pemeriksaan': a.label,
-            'Total Kegiatan': a.total,
-            'Sesuai': a.sesuai,
-            'Sebagian Sesuai': a.sebagian,
-            'Tidak Sesuai': a.tidakSesuai,
-            'N/A': a.na,
-            'Belum Diperiksa': a.belum,
-            '% Kepatuhan': Number(a.compliance.toFixed(1))
-          };
-        });
-        areaSheetData.push({
-          'Area Pemeriksaan': detailAll.areaTotal.label,
-          'Total Kegiatan': detailAll.areaTotal.total,
-          'Sesuai': detailAll.areaTotal.sesuai,
-          'Sebagian Sesuai': detailAll.areaTotal.sebagian,
-          'Tidak Sesuai': detailAll.areaTotal.tidakSesuai,
-          'N/A': detailAll.areaTotal.na,
-          'Belum Diperiksa': detailAll.areaTotal.belum,
-          '% Kepatuhan': Number(detailAll.areaTotal.compliance.toFixed(1))
-        });
-
-        const riskSheetData = detailAll.riskRows.map(function (r) {
-          return {
-            'Kategori Risiko': r.risk,
-            'Jumlah Temuan (Checklist)': r.checklistTemuan,
-            'Status CAP: Open': r.capOpen,
-            'Status CAP: In Progress': r.capInProgress,
-            'Status CAP: Closed': r.capClosed,
-            'Status CAP: Overdue': r.capOverdue
-          };
-        });
-        riskSheetData.push({
-          'Kategori Risiko': detailAll.riskTotal.risk,
-          'Jumlah Temuan (Checklist)': detailAll.riskTotal.checklistTemuan,
-          'Status CAP: Open': detailAll.riskTotal.capOpen,
-          'Status CAP: In Progress': detailAll.riskTotal.capInProgress,
-          'Status CAP: Closed': detailAll.riskTotal.capClosed,
-          'Status CAP: Overdue': detailAll.riskTotal.capOverdue
-        });
-
-        if (typeof XLSX !== 'undefined' && XLSX.utils && XLSX.writeFile) {
-          const wb = XLSX.utils.book_new();
-          const wsKorp = XLSX.utils.json_to_sheet(korpSheetData);
-          const wsReg = XLSX.utils.json_to_sheet(regSheetData);
-          const wsAp = XLSX.utils.json_to_sheet(bandaraSheetData);
-          const wsArea = XLSX.utils.json_to_sheet(areaSheetData);
-          const wsRisk = XLSX.utils.json_to_sheet(riskSheetData);
-          const wsCap = XLSX.utils.json_to_sheet(capSheetData);
-          XLSX.utils.book_append_sheet(wb, wsKorp, 'Korporasi');
-          XLSX.utils.book_append_sheet(wb, wsReg, 'Per Regional');
-          XLSX.utils.book_append_sheet(wb, wsAp, 'Per Bandara');
-          XLSX.utils.book_append_sheet(wb, wsArea, 'Rekap Per Area');
-          XLSX.utils.book_append_sheet(wb, wsRisk, 'Profil Risiko & CAP');
-          XLSX.utils.book_append_sheet(wb, wsCap, 'Detail CAP');
-          XLSX.writeFile(wb, filename);
-          showToast('File Excel "' + filename + '" (6 sheet) berhasil diunduh.', 'success');
-        } else {
-          // Fallback CSV bila CDN XLSX gagal dimuat
-          const csvRows = [['Level', 'Entitas', 'Regional', 'Jml Bandara', 'Item Dinilai', 'Total Item', 'Kepatuhan (%)', 'Total CAP', 'Open', 'In Progress', 'Closed', 'Overdue', 'High Aktif', 'Penyelesaian (%)']];
-          csvRows.push(['Korporasi', ds.korporasiRow.entitas, 'ALL', ds.korporasiRow.airportCount, ds.korporasiRow.assessed, ds.korporasiRow.totalItems, ds.korporasiRow.compliance, ds.korporasiRow.totalCap, ds.korporasiRow.open, ds.korporasiRow.inProgress, ds.korporasiRow.closed, ds.korporasiRow.overdue, ds.korporasiRow.highOpen, ds.korporasiRow.capPct]);
-          ds.regionalRows.forEach(function (r) {
-            csvRows.push(['Regional', r.region, r.regionCode, r.airportCount, r.assessed, r.totalItems, r.compliance, r.totalCap, r.open, r.inProgress, r.closed, r.overdue, r.highOpen, r.capPct]);
-          });
-          ds.bandaraRows.forEach(function (b) {
-            csvRows.push(['Bandara', b.code + ' - ' + b.name, b.region, 1, b.assessed, b.totalItems, b.compliance, b.totalCap, b.open, b.inProgress, b.closed, b.overdue, b.highOpen, b.capPct]);
-          });
-          downloadCsv('Summary_Safety_Assessment_34_Bandara_' + dateTag + '.csv', csvRows);
+          throw new Error('Respons PING tidak valid.');
+        } catch (err) {
+          state.connStatus = 'offline';
+          updateConnBadge();
+          if (!silent) addLog('SYS', 'ERROR', 'Gagal PING: ' + err.message);
+          return null;
         }
       }
 
@@ -2214,7 +1730,7 @@ function perbaikiStrukturSemuaBandara() {
               uraianTemuan: String(normalizeFieldFromSheetRow(r, ['Uraian Temuan / Hazard', 'Uraian Temuan']) || '').trim(),
               evidenTemuan: String(normalizeFieldFromSheetRow(r, ['Eviden Temuan']) || '').trim(),
               evidenUrl: String(normalizeFieldFromSheetRow(r, ['Eviden URL', 'Link Eviden', 'Link Foto']) || '').trim(),
-              areaLokasi: String(normalizeFieldFromSheetRow(r, ['Area / Lokasi Spesifik', 'Area / Lokasi', 'Lokasi Spesifik', 'Area']) || '').trim(),
+              areaLokasi: String(normalizeFieldFromSheetRow(r, ['Area / Lokasi', 'Area']) || '').trim(),
               tingkatRisiko: String(normalizeFieldFromSheetRow(r, ['Tingkat Risiko']) || 'Moderate').trim(),
               rencanaTindakLanjut: String(normalizeFieldFromSheetRow(r, ['Rencana Tindak Lanjut / Mitigasi', 'Rencana Tindak Lanjut']) || '').trim(),
               unitPic: String(normalizeFieldFromSheetRow(r, ['Unit PIC', 'PIC']) || '').trim(),
@@ -2247,6 +1763,7 @@ function perbaikiStrukturSemuaBandara() {
         renderAirportBanner();
         addLog('SYS', 'PULL', 'Memulai sinkronisasi otomatis data asli dari Google Sheets (' + queue.length + ' bandara)...');
 
+        // Bersihkan data contoh awal hanya ketika belum pernah sinkron live di perangkat ini
         let clearedDummy = false;
         for (let i = 0; i < queue.length; i++) {
           const code = queue[i];
@@ -2320,6 +1837,7 @@ function perbaikiStrukturSemuaBandara() {
 
         setSyncing(true);
         try {
+          // Kirim metadata header terlebih dahulu
           await callAppsScriptJsonp({
             action: 'UPDATE_CHECKLIST_META',
             api_secret: state.apiSecret,
@@ -2333,6 +1851,7 @@ function perbaikiStrukturSemuaBandara() {
           state.dirtyMetaByAirport[code] = false;
           Storage.set('nataru_dirty_meta_v27', state.dirtyMetaByAirport);
 
+          // Kirim dalam chunk kecil (maks 8 item per JSONP GET) agar bebas limit panjang URL & bebas CORS
           const chunkSize = 8;
           let totalVerified = 0;
           const allConfirmedCodes = [];
@@ -2474,6 +1993,28 @@ function perbaikiStrukturSemuaBandara() {
       }
 
       /* ================================================================
+       * E. EKSPOR CSV
+       * ================================================================ */
+      function downloadCsv(filename, rows) {
+        const csv = rows.map(function (r) {
+          return r.map(function (cell) {
+            const s = String(cell === null || cell === undefined ? '' : cell).replace(/"/g, '""');
+            return '"' + s + '"';
+          }).join(',');
+        }).join('\r\n');
+        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.setAttribute('href', url);
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        showToast('File CSV "' + filename + '" diunduh.', 'success');
+      }
+
+      /* ================================================================
        * F. HELPER FILTER & KALKULASI KPI
        * ================================================================ */
       function getFilteredAirports() {
@@ -2497,9 +2038,7 @@ function perbaikiStrukturSemuaBandara() {
       }
       function computeAirportStats(code) {
         const list = getAirportChecklist(code);
-        const naItems = list.filter(function (x) { return String(x.status || '').trim().toUpperCase() === 'N/A'; });
-        const applicableItems = list.filter(function (x) { return String(x.status || '').trim().toUpperCase() !== 'N/A'; });
-        const assessed = applicableItems.filter(function (x) { return x.status && x.status !== 'Belum Dinilai'; });
+        const assessed = list.filter(function (x) { return x.status && x.status !== 'Belum Dinilai' && x.status !== 'N/A'; });
         const ok = assessed.filter(function (x) { return x.status === 'Sesuai'; }).length;
         const partial = assessed.filter(function (x) { return x.status === 'Sebagian Sesuai'; }).length;
         const compliance = assessed.length ? Math.round(((ok + partial * 0.5) / assessed.length) * 100) : 0;
@@ -2511,8 +2050,6 @@ function perbaikiStrukturSemuaBandara() {
         const closed = caps.filter(function (c) { return c.statusPenyelesaian === 'Closed'; }).length;
         return {
           totalItems: list.length,
-          applicableItems: applicableItems.length,
-          naCount: naItems.length,
           assessedCount: assessed.length,
           okCount: ok,
           partialCount: partial,
@@ -2675,7 +2212,7 @@ function perbaikiStrukturSemuaBandara() {
         const tip = document.getElementById('chartTooltip');
         if (!tip) return;
         document.querySelectorAll('[data-tip]').forEach(function (el) {
-          el.onmouseenter = function () {
+          el.onmouseenter = function (e) {
             tip.textContent = el.getAttribute('data-tip');
             tip.style.display = 'block';
           };
@@ -2693,73 +2230,38 @@ function perbaikiStrukturSemuaBandara() {
         if (!bars.length) {
           return '<div class="h-56 flex items-center justify-center text-xs text-mut">Belum ada temuan CAP pada filter ini.</div>';
         }
-        const sorted = bars.slice().sort(function (a, b) {
-          const tA = a.aktif + a.selesai;
-          const tB = b.aktif + b.selesai;
-          if (tB !== tA) return tB - tA;
-          return a.code.localeCompare(b.code);
-        });
-
-        const minSlotW = 52;
-        const padL = 42, padR = 20, padT = 28, padB = 42;
-        const chartW = Math.max(900, sorted.length * minSlotW);
-        const width = chartW + padL + padR;
-        const height = 265;
+        const width = 560;
+        const height = 230;
+        const padL = 36, padR = 16, padT = 18, padB = 38;
+        const chartW = width - padL - padR;
         const chartH = height - padT - padB;
-
         let maxVal = 1;
-        sorted.forEach(function (b) { maxVal = Math.max(maxVal, b.aktif, b.selesai); });
-        const niceMax = Math.max(4, Math.ceil(maxVal / 4) * 4);
-        const stepW = chartW / sorted.length;
-        const barW = Math.min(18, Math.max(12, stepW * 0.34));
-        const gap = 3;
+        bars.forEach(function (b) { maxVal = Math.max(maxVal, b.aktif, b.selesai); });
+        const stepW = chartW / bars.length;
+        const barW = Math.min(26, Math.max(10, stepW * 0.3));
 
         let gridSvg = '';
         for (let g = 0; g <= 4; g++) {
-          const val = Math.round((niceMax * g) / 4);
-          const y = padT + chartH - (chartH * val) / niceMax;
-          gridSvg +=
-            '<line x1="' + padL + '" y1="' + y + '" x2="' + (width - padR) + '" y2="' + y + '" stroke="' + (g === 0 ? '#cbd5e1' : '#e2e8f0') + '" ' + (g === 0 ? '' : 'stroke-dasharray="4 4"') + ' />' +
-            '<text x="' + (padL - 10) + '" y="' + (y + 4) + '" font-size="11" font-weight="600" text-anchor="end" fill="#64748b">' + val + '</text>';
+          const val = Math.round((maxVal * g) / 4);
+          const y = padT + chartH - (chartH * val) / maxVal;
+          gridSvg += '<line x1="' + padL + '" y1="' + y + '" x2="' + (width - padR) + '" y2="' + y + '" stroke="#e2e8f0" stroke-dasharray="3 3" />' +
+            '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" font-size="10" text-anchor="end" fill="#64748b">' + val + '</text>';
         }
-
         let barsSvg = '';
-        sorted.forEach(function (b, idx) {
+        bars.forEach(function (b, idx) {
           const cx = padL + stepW * idx + stepW / 2;
-          const hA = (chartH * b.aktif) / niceMax;
-          const hS = (chartH * b.selesai) / niceMax;
-          const yA = padT + chartH - hA;
-          const yS = padT + chartH - hS;
-          const xA = cx - barW - gap / 2;
-          const xS = cx + gap / 2;
-          const total = b.aktif + b.selesai;
-
-          if (idx % 2 === 1) {
-            barsSvg += '<rect x="' + (padL + stepW * idx) + '" y="' + padT + '" width="' + stepW + '" height="' + chartH + '" fill="#f8fafc" fill-opacity="0.6" />';
-          }
-
+          const hA = (chartH * b.aktif) / maxVal;
+          const hS = (chartH * b.selesai) / maxVal;
           barsSvg +=
-            '<rect data-tip="' + b.code + ' — Aktif: ' + b.aktif + ' | Selesai: ' + b.selesai + ' (Total: ' + total + ')" x="' + xA + '" y="' + (b.aktif ? yA : padT + chartH) + '" width="' + barW + '" height="' + Math.max(hA, b.aktif ? 3 : 0) + '" rx="4" fill="#f59e0b" class="cursor-pointer transition-opacity hover:opacity-80" />' +
-            (b.aktif > 0 ? '<text x="' + (xA + barW / 2) + '" y="' + (yA - 6) + '" font-size="10" font-weight="700" text-anchor="middle" fill="#b45309">' + b.aktif + '</text>' : '') +
-            '<rect data-tip="' + b.code + ' — Aktif: ' + b.aktif + ' | Selesai: ' + b.selesai + ' (Total: ' + total + ')" x="' + xS + '" y="' + (b.selesai ? yS : padT + chartH) + '" width="' + barW + '" height="' + Math.max(hS, b.selesai ? 3 : 0) + '" rx="4" fill="#10b981" class="cursor-pointer transition-opacity hover:opacity-80" />' +
-            (b.selesai > 0 ? '<text x="' + (xS + barW / 2) + '" y="' + (yS - 6) + '" font-size="10" font-weight="700" text-anchor="middle" fill="#047857">' + b.selesai + '</text>' : '') +
-            '<text x="' + cx + '" y="' + (height - 18) + '" font-size="11" font-weight="700" text-anchor="middle" fill="#334155">' + b.code + '</text>';
+            '<rect data-tip="' + b.code + ' — Aktif: ' + b.aktif + ' temuan" x="' + (cx - barW - 2) + '" y="' + (padT + chartH - hA) + '" width="' + barW + '" height="' + Math.max(hA, b.aktif ? 2 : 0) + '" rx="4" fill="#f59e0b" class="cursor-pointer transition-opacity hover:opacity-80" />' +
+            '<rect data-tip="' + b.code + ' — Selesai: ' + b.selesai + ' temuan" x="' + (cx + 2) + '" y="' + (padT + chartH - hS) + '" width="' + barW + '" height="' + Math.max(hS, b.selesai ? 2 : 0) + '" rx="4" fill="#10b981" class="cursor-pointer transition-opacity hover:opacity-80" />' +
+            '<text x="' + cx + '" y="' + (height - 16) + '" font-size="11" font-weight="700" text-anchor="middle" fill="#475569">' + b.code + '</text>';
         });
-
-        return (
-          '<div class="w-full overflow-x-auto pb-2">' +
-            '<svg viewBox="0 0 ' + width + ' ' + height + '" style="min-width:' + width + 'px" class="w-full h-[265px] block">' +
-              gridSvg + barsSvg +
-            '</svg>' +
-          '</div>' +
-          '<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-[11px] font-medium text-sec" style="border-color:var(--border-color)">' +
-            '<div class="flex items-center gap-4">' +
-              '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-amber-500"></span>Temuan Aktif</span>' +
-              '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-emerald-500"></span>Selesai (Closed)</span>' +
-            '</div>' +
-            '<span class="text-mut">Diurutkan dari total temuan tertinggi • Geser horizontal jika layar sempit</span>' +
-          '</div>'
-        );
+        return '<svg viewBox="0 0 ' + width + ' ' + height + '" class="w-full h-56">' + gridSvg + barsSvg + '</svg>' +
+          '<div class="flex justify-center gap-5 text-[11px] font-medium text-sec mt-1">' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-amber-500"></span>Temuan Aktif</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-emerald-500"></span>Selesai (Closed)</span>' +
+          '</div>';
       }
 
       function buildDonutChartSvg(counts) {
@@ -2794,33 +2296,20 @@ function perbaikiStrukturSemuaBandara() {
 
       function renderSummaryTab(container) {
         const aps = state.airportFilter !== 'ALL' ? [getAirportObj(state.airportFilter)] : getFilteredAirports();
-        let totalAssessed = 0, totalApplicable = 0, totalNa = 0, totalItemsAll = 0, totalScoreSum = 0;
-        let aspectStats = {
-          A: { total: 0, applicable: 0, na: 0, ok: 0, assessed: 0 },
-          B: { total: 0, applicable: 0, na: 0, ok: 0, assessed: 0 },
-          C: { total: 0, applicable: 0, na: 0, ok: 0, assessed: 0 }
-        };
+        let totalAssessed = 0, totalItemsAll = 0, totalScoreSum = 0;
+        let aspectStats = { A: { total: 0, ok: 0, assessed: 0 }, B: { total: 0, ok: 0, assessed: 0 }, C: { total: 0, ok: 0, assessed: 0 } };
 
         aps.forEach(function (ap) {
           const list = getAirportChecklist(ap.code);
           list.forEach(function (it) {
             totalItemsAll++;
-            const sec = aspectStats[it.section] ? it.section : 'A';
-            aspectStats[sec].total++;
-            const isNa = String(it.status || '').trim().toUpperCase() === 'N/A';
-            if (isNa) {
-              totalNa++;
-              aspectStats[sec].na++;
-              return;
-            }
-            totalApplicable++;
-            aspectStats[sec].applicable++;
-            if (it.status && it.status !== 'Belum Dinilai') {
+            if (aspectStats[it.section]) aspectStats[it.section].total++;
+            if (it.status && it.status !== 'Belum Dinilai' && it.status !== 'N/A') {
               totalAssessed++;
-              aspectStats[sec].assessed++;
+              if (aspectStats[it.section]) aspectStats[it.section].assessed++;
               if (it.status === 'Sesuai') {
                 totalScoreSum += 1;
-                aspectStats[sec].ok++;
+                if (aspectStats[it.section]) aspectStats[it.section].ok++;
               } else if (it.status === 'Sebagian Sesuai') {
                 totalScoreSum += 0.5;
               }
@@ -2857,304 +2346,56 @@ function perbaikiStrukturSemuaBandara() {
 
         const aspectBars = ['A', 'B', 'C'].map(function (k) {
           const st = aspectStats[k];
-          const pct = st.applicable ? Math.round((st.assessed / st.applicable) * 100) : 0;
+          const pct = st.total ? Math.round((st.assessed / st.total) * 100) : 0;
           return '<div class="space-y-1.5">' +
-            '<div class="flex justify-between text-xs font-semibold text-sec"><span class="truncate pr-2">' + CHECKLIST_SECTIONS[k] + '</span><span class="shrink-0">' + st.assessed + '/' + st.applicable + ' berlaku dinilai (' + pct + '%) • N/A: ' + st.na + '</span></div>' +
+            '<div class="flex justify-between text-xs font-semibold text-sec"><span class="truncate pr-2">' + CHECKLIST_SECTIONS[k] + '</span><span class="shrink-0">' + st.assessed + '/' + st.total + ' dinilai (' + pct + '%)</span></div>' +
             '<div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-[#0f2d52] to-sky-500 transition-all" style="width:' + pct + '%"></div></div>' +
           '</div>';
         }).join('');
 
-        // Tabel Summary Data (Korporasi, Per Regional, Per Bandara)
-        const ds = computeSummaryDatasets();
-        const detailCodes = aps.map(function (a) { return a.code; });
-        const detailScopeLabel = state.airportFilter !== 'ALL'
-          ? (state.airportFilter + ' — ' + getAirportObj(state.airportFilter).name)
-          : (state.regionFilter !== 'ALL' ? ('Regional ' + state.regionFilter + ' (' + aps.length + ' Bandara)') : 'Korporasi (34 Bandara)');
-        const detailed = computeDetailedAreaAndRiskSummary(detailCodes);
-
-        const areaRekapBodyHtml = detailed.areaRows.map(function (a) {
-          return '<tr class="border-b hover:bg-slate-50/70 transition" style="border-color:var(--border-color)">' +
-            '<td class="px-4 py-2.5 text-xs font-bold text-main whitespace-nowrap">' + escapeHtml(a.label) + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold text-main">' + a.total + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold text-emerald-700">' + a.sesuai + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold text-amber-700">' + a.sebagian + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-semibold text-red-700">' + a.tidakSesuai + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs text-sec">' + a.na + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs text-mut">' + a.belum + '</td>' +
-            '<td class="px-3 py-2.5 text-center text-xs font-extrabold text-main">' + a.compliance.toFixed(1) + '%</td>' +
-          '</tr>';
-        }).join('') +
-        '<tr class="bg-[#dbe5f1]/70 font-extrabold border-t-2 border-[#0f2d52]/20">' +
-          '<td class="px-4 py-2.5 text-xs text-[#0f2d52]">' + escapeHtml(detailed.areaTotal.label) + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-[#0f2d52]">' + detailed.areaTotal.total + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-emerald-800">' + detailed.areaTotal.sesuai + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-amber-800">' + detailed.areaTotal.sebagian + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-red-800">' + detailed.areaTotal.tidakSesuai + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-[#0f2d52]">' + detailed.areaTotal.na + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-[#0f2d52]">' + detailed.areaTotal.belum + '</td>' +
-          '<td class="px-3 py-2.5 text-center text-xs text-[#0f2d52]">' + detailed.areaTotal.compliance.toFixed(1) + '%</td>' +
-        '</tr>';
-
-        const riskRekapBodyHtml = detailed.riskRows.map(function (r) {
-          const mkCellBtn = function (val, srcType, colorCls) {
-            if (!val) {
-              return '<span class="inline-flex items-center justify-center min-w-[36px] px-2.5 py-1 rounded-lg text-xs text-slate-400">0</span>';
-            }
-            return '<button type="button" onclick="window.__openRiskDetail(\'' + escapeHtml(r.risk) + '\',\'' + escapeHtml(srcType) + '\')" title="Klik untuk melihat ' + val + ' detail temuan" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold border border-transparent hover:border-sky-300 hover:bg-sky-50 hover:shadow-xs transition cursor-pointer underline decoration-dotted underline-offset-2 ' + colorCls + '">' + val + '</button>';
-          };
-          return '<tr class="border-b hover:bg-slate-50/70 transition" style="border-color:var(--border-color)">' +
-            '<td class="px-4 py-2.5 text-xs font-bold text-main whitespace-nowrap">' +
-              '<button type="button" onclick="window.__openRiskDetail(\'' + escapeHtml(r.risk) + '\',\'ALL\')" title="Lihat semua temuan risiko ' + escapeHtml(r.risk) + '" class="inline-block px-2.5 py-0.5 rounded-full border text-[11px] hover:opacity-85 hover:shadow-xs transition cursor-pointer ' + getBadgeClass(r.risk) + '">' + escapeHtml(r.risk) + '</button>' +
-            '</td>' +
-            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.checklistTemuan, 'checklist', 'text-main') + '</td>' +
-            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capOpen, 'Open', 'text-amber-700') + '</td>' +
-            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capInProgress, 'In Progress', 'text-blue-700') + '</td>' +
-            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capClosed, 'Closed', 'text-emerald-700') + '</td>' +
-            '<td class="px-3 py-2.5 text-center">' + mkCellBtn(r.capOverdue, 'Overdue', 'text-red-600') + '</td>' +
-          '</tr>';
-        }).join('') +
-        '<tr class="bg-[#dbe5f1]/70 font-extrabold border-t-2 border-[#0f2d52]/20">' +
-          '<td class="px-4 py-2.5 text-xs text-[#0f2d52]">' +
-            '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'ALL\')" class="hover:underline cursor-pointer">' + escapeHtml(detailed.riskTotal.risk) + '</button>' +
-          '</td>' +
-          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.checklistTemuan ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'checklist\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-[#0f2d52] hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.checklistTemuan + '</button>' : '<span class="text-xs text-[#0f2d52]">0</span>') + '</td>' +
-          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capOpen ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'Open\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-amber-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capOpen + '</button>' : '<span class="text-xs text-amber-800">0</span>') + '</td>' +
-          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capInProgress ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'In Progress\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-blue-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capInProgress + '</button>' : '<span class="text-xs text-blue-800">0</span>') + '</td>' +
-          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capClosed ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'Closed\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-emerald-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capClosed + '</button>' : '<span class="text-xs text-emerald-800">0</span>') + '</td>' +
-          '<td class="px-3 py-2.5 text-center">' + (detailed.riskTotal.capOverdue ? '<button type="button" onclick="window.__openRiskDetail(\'ALL\',\'Overdue\')" class="inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-lg text-xs font-extrabold text-red-800 hover:bg-white/70 transition cursor-pointer underline decoration-dotted underline-offset-2">' + detailed.riskTotal.capOverdue + '</button>' : '<span class="text-xs text-red-800">0</span>') + '</td>' +
-        '</tr>';
-
-        const sMode = state.summaryTableMode || 'bandara';
-        const modeBtnCls = function (m) {
-          return sMode === m
-            ? 'px-3 py-1.5 rounded-lg text-xs font-bold btn-accent shadow-xs cursor-pointer'
-            : 'px-3 py-1.5 rounded-lg text-xs font-semibold border surface-subtle text-sec hover:opacity-90 cursor-pointer';
-        };
-
-        let summaryTableHead = '';
-        let summaryTableBody = '';
-
-        if (sMode === 'korporasi') {
-          const k = ds.korporasiRow;
-          summaryTableHead =
-            '<tr>' +
-              '<th class="px-3 py-3 whitespace-nowrap">Entitas</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Bandara</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Checklist Dinilai</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Kepatuhan</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Total CAP</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Open</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">In Progress</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Closed</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Overdue</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">High/Mod-High</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">% Selesai CAP</th>' +
-            '</tr>';
-          summaryTableBody =
-            '<tr class="border-b font-semibold bg-sky-50/40" style="border-color:var(--border-color)">' +
-              '<td class="px-3 py-3 text-xs font-extrabold text-main whitespace-nowrap">' + escapeHtml(k.entitas) + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs text-main">' + k.airportCount + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs text-sec">' + k.assessed + ' / ' + k.totalItems + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-bold text-main">' + k.compliance + '%</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-extrabold text-main">' + k.totalCap + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-bold text-amber-700">' + k.open + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-bold text-blue-700">' + k.inProgress + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-bold text-emerald-700">' + k.closed + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-bold ' + (k.overdue > 0 ? 'text-red-600' : 'text-emerald-600') + '">' + k.overdue + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-bold ' + (k.highOpen > 0 ? 'text-rose-700' : 'text-sec') + '">' + k.highOpen + '</td>' +
-              '<td class="px-3 py-3 text-center text-xs font-extrabold text-emerald-700">' + k.capPct + '%</td>' +
-            '</tr>';
-        } else if (sMode === 'regional') {
-          summaryTableHead =
-            '<tr>' +
-              '<th class="px-3 py-3 whitespace-nowrap">Regional</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Bandara</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Checklist Dinilai</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Kepatuhan</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Total CAP</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Open</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">In Progress</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Closed</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Overdue</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">High/Mod-High</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">% Selesai CAP</th>' +
-            '</tr>';
-          summaryTableBody = ds.regionalRows.map(function (r) {
-            return '<tr onclick="window.__selectRegion(\'' + r.regionCode + '\')" class="border-b hover:bg-slate-50/80 transition cursor-pointer" style="border-color:var(--border-color)">' +
-              '<td class="px-3 py-2.5 text-xs font-extrabold text-sky-700 whitespace-nowrap">' + escapeHtml(r.region) + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs text-main">' + r.airportCount + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs text-sec">' + r.assessed + ' / ' + r.totalItems + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-bold text-main">' + r.compliance + '%</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-extrabold text-main">' + r.totalCap + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-semibold text-amber-700">' + r.open + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-semibold text-blue-700">' + r.inProgress + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-semibold text-emerald-700">' + r.closed + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-bold ' + (r.overdue > 0 ? 'text-red-600' : 'text-emerald-600') + '">' + r.overdue + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-bold ' + (r.highOpen > 0 ? 'text-rose-700' : 'text-sec') + '">' + r.highOpen + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-extrabold text-emerald-700">' + r.capPct + '%</td>' +
-            '</tr>';
-          }).join('');
-        } else {
-          const filteredApSummary = ds.bandaraRows.filter(function (b) {
-            if (state.regionFilter !== 'ALL' && b.region !== state.regionFilter) return false;
-            if (state.airportFilter !== 'ALL' && b.code !== state.airportFilter) return false;
-            return true;
-          });
-          summaryTableHead =
-            '<tr>' +
-              '<th class="px-3 py-3 whitespace-nowrap">Bandara</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Regional</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Checklist Dinilai</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Kepatuhan</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Total CAP</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Open</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">In Progress</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Closed</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">Overdue</th>' +
-              '<th class="px-3 py-3 text-center whitespace-nowrap">% Selesai CAP</th>' +
-            '</tr>';
-          summaryTableBody = filteredApSummary.map(function (b) {
-            return '<tr onclick="window.__openChecklistFor(\'' + b.code + '\')" class="border-b hover:bg-slate-50/80 transition cursor-pointer" style="border-color:var(--border-color)">' +
-              '<td class="px-3 py-2.5 whitespace-nowrap"><span class="text-xs font-extrabold text-sky-700">' + b.code + '</span> <span class="text-xs text-sec">— ' + escapeHtml(b.name) + '</span></td>' +
-              '<td class="px-3 py-2.5 text-center text-[11px] font-semibold text-mut whitespace-nowrap">Reg ' + b.region + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs text-sec">' + b.assessed + ' / ' + b.totalItems + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-bold text-main">' + b.compliance + '%</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-extrabold text-main">' + b.totalCap + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-semibold text-amber-700">' + b.open + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-semibold text-blue-700">' + b.inProgress + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-semibold text-emerald-700">' + b.closed + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-bold ' + (b.overdue > 0 ? 'text-red-600' : 'text-emerald-600') + '">' + b.overdue + '</td>' +
-              '<td class="px-3 py-2.5 text-center text-xs font-extrabold text-emerald-700">' + b.capPct + '%</td>' +
-            '</tr>';
-          }).join('');
-        }
-
         container.innerHTML =
           '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">' +
-            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
-              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Skor Kepatuhan Checklist</div>' +
-              '<div class="text-2xl font-extrabold text-main mt-1">' + compliancePct + '%</div>' +
-              '<div class="text-[11px] text-sec mt-1">' + totalAssessed + ' / ' + totalApplicable + ' item berlaku dinilai (N/A: ' + totalNa + ')</div>' +
+            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
+              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Kepatuhan Checklist</div>' +
+              '<div class="text-3xl font-extrabold text-main mt-2">' + compliancePct + '%</div>' +
+              '<div class="text-xs text-mut mt-1">' + totalAssessed + ' item dinilai dari ' + totalItemsAll + ' total item</div>' +
             '</div>' +
-            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
+            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
               '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Total Temuan (CAP)</div>' +
-              '<div class="text-2xl font-extrabold text-main mt-1">' + totalCap + '</div>' +
-              '<div class="text-[11px] text-sec mt-1">' + (totalCap - closedCap) + ' aktif • ' + closedCap + ' selesai</div>' +
+              '<div class="text-3xl font-extrabold text-main mt-2">' + totalCap + '</div>' +
+              '<div class="text-xs text-mut mt-1">' + (totalCap - closedCap - overdueCap) + ' Open / In Progress</div>' +
             '</div>' +
-            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
-              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Penyelesaian CAP</div>' +
-              '<div class="text-2xl font-extrabold text-emerald-600 mt-1">' + capPct + '%</div>' +
-              '<div class="text-[11px] text-sec mt-1">' + closedCap + ' dari ' + totalCap + ' temuan Closed</div>' +
-            '</div>' +
-            '<div class="surface-card border rounded-2xl p-4 shadow-xs">' +
+            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
               '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Temuan Overdue</div>' +
-              '<div class="text-2xl font-extrabold ' + (overdueCap > 0 ? 'text-red-600' : 'text-emerald-600') + ' mt-1">' + overdueCap + '</div>' +
-              '<div class="text-[11px] text-sec mt-1">' + (overdueCap > 0 ? 'Perlu tindak lanjut segera' : 'Tidak ada CAP melewati target') + '</div>' +
+              '<div class="text-3xl font-extrabold ' + (overdueCap > 0 ? 'text-red-600' : 'text-emerald-600') + ' mt-2">' + overdueCap + '</div>' +
+              '<div class="text-xs text-mut mt-1">Melewati batas target penyelesaian</div>' +
             '</div>' +
-          '</div>' +
-
-          '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
-            '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
-              '<div>' +
-                '<h2 class="text-sm sm:text-base font-bold text-main">Temuan Aktif vs Selesai per Bandara</h2>' +
-                '<p class="text-[11px] text-mut mt-0.5">Perbandingan beban temuan CAP aktif dan yang sudah ditutup pada ' + bars.length + ' bandara terdampak</p>' +
-              '</div>' +
-              '<div class="flex items-center gap-2 text-[11px] font-semibold">' +
-                '<span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Aktif: ' + (totalCap - closedCap) + '</span>' +
-                '<span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">Selesai: ' + closedCap + '</span>' +
-              '</div>' +
+            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
+              '<div class="text-[11px] font-bold uppercase tracking-wider text-mut">Penyelesaian CAP</div>' +
+              '<div class="text-3xl font-extrabold text-main mt-2">' + capPct + '%</div>' +
+              '<div class="text-xs text-mut mt-1">' + closedCap + ' dari ' + totalCap + ' temuan Closed</div>' +
             '</div>' +
-            buildBarChartSvg(bars) +
           '</div>' +
 
           '<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">' +
+            '<div class="lg:col-span-2 surface-card border rounded-2xl p-5 shadow-xs">' +
+              '<h2 class="text-sm font-bold text-main mb-3">Temuan Aktif vs Selesai per Bandara</h2>' +
+              buildBarChartSvg(bars) +
+            '</div>' +
             '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
               '<h2 class="text-sm font-bold text-main mb-3">Distribusi Status Penyelesaian CAP</h2>' +
               buildDonutChartSvg(statusCounts) +
             '</div>' +
-            '<div class="lg:col-span-2 surface-card border rounded-2xl p-5 shadow-xs space-y-4 flex flex-col justify-center">' +
+          '</div>' +
+
+          '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
+            '<div class="surface-card border rounded-2xl p-5 shadow-xs space-y-4">' +
               '<h2 class="text-sm font-bold text-main">Progres Pengisian per Aspek Checklist</h2>' +
               aspectBars +
             '</div>' +
-          '</div>' +
-
-          '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
-            '<h2 class="text-sm font-bold text-main mb-3">Ringkasan per Regional (Klik untuk Filter)</h2>' +
-            '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">' + regions + '</div>' +
-          '</div>' +
-
-          '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
-            '<div class="px-5 py-4 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-3" style="border-color:var(--border-color)">' +
-              '<div>' +
-                '<h2 class="text-sm sm:text-base font-bold text-main">Tabel Summary Data (Korporasi, Regional &amp; Per Bandara)</h2>' +
-                '<p class="text-[11px] text-mut mt-0.5">Klik baris bandara/regional untuk memfilter. Tombol Download Excel menghasilkan file <strong>.xlsx</strong> berisi 6 sheet lengkap.</p>' +
-              '</div>' +
-              '<div class="flex flex-wrap items-center gap-2">' +
-                '<div class="flex items-center gap-1.5">' +
-                  '<button type="button" onclick="window.__setSummaryTableMode(\'bandara\')" class="' + modeBtnCls('bandara') + '">Per Bandara (34)</button>' +
-                  '<button type="button" onclick="window.__setSummaryTableMode(\'regional\')" class="' + modeBtnCls('regional') + '">Per Regional (6)</button>' +
-                  '<button type="button" onclick="window.__setSummaryTableMode(\'korporasi\')" class="' + modeBtnCls('korporasi') + '">Korporasi</button>' +
-                '</div>' +
-                '<button type="button" onclick="window.__exportSummaryExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer">' +
-                  '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
-                  'Download Excel (.xlsx)' +
-                '</button>' +
-              '</div>' +
-            '</div>' +
-            '<div class="overflow-x-auto max-h-[420px]">' +
-              '<table class="w-full text-left border-collapse">' +
-                '<thead class="bg-[#0f2d52] text-white text-[11px] uppercase sticky top-0 z-10">' + summaryTableHead + '</thead>' +
-                '<tbody>' + summaryTableBody + '</tbody>' +
-              '</table>' +
-            '</div>' +
-          '</div>' +
-
-          '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
-            '<div class="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-2" style="border-color:var(--border-color)">' +
-              '<h2 class="text-xs sm:text-sm font-extrabold text-main uppercase tracking-wide">1. Rekapitulasi Status Kegiatan Pemeriksaan per Area</h2>' +
-              '<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full surface-subtle border text-sec">' + escapeHtml(detailScopeLabel) + '</span>' +
-            '</div>' +
-            '<div class="overflow-x-auto">' +
-              '<table class="w-full text-left border-collapse">' +
-                '<thead class="bg-[#0f2d52] text-white text-[11px]">' +
-                  '<tr>' +
-                    '<th class="px-4 py-2.5 whitespace-nowrap">Area Pemeriksaan</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Total Kegiatan</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Sesuai</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Sebagian Sesuai</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Tidak Sesuai</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">N/A</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Belum Diperiksa</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">% Kepatuhan</th>' +
-                  '</tr>' +
-                '</thead>' +
-                '<tbody>' + areaRekapBodyHtml + '</tbody>' +
-              '</table>' +
-            '</div>' +
-          '</div>' +
-
-          '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
-            '<div class="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-2" style="border-color:var(--border-color)">' +
-              '<div>' +
-                '<h2 class="text-xs sm:text-sm font-extrabold text-main uppercase tracking-wide">2. Profil Risiko Temuan &amp; Progres Tindak Lanjut (CAP)</h2>' +
-                '<p class="text-[11px] text-mut mt-0.5">Klik angka atau label kategori risiko untuk membuka pop-up card detail temuan.</p>' +
-              '</div>' +
-              '<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full surface-subtle border text-sec">' + escapeHtml(detailScopeLabel) + '</span>' +
-            '</div>' +
-            '<div class="overflow-x-auto">' +
-              '<table class="w-full text-left border-collapse">' +
-                '<thead class="bg-[#0f2d52] text-white text-[11px]">' +
-                  '<tr>' +
-                    '<th class="px-4 py-2.5 whitespace-nowrap">Kategori Risiko</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Jumlah Temuan (Checklist)</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Status CAP: Open</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Status CAP: In Progress</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Status CAP: Closed</th>' +
-                    '<th class="px-3 py-2.5 text-center whitespace-nowrap">Status CAP: Overdue</th>' +
-                  '</tr>' +
-                '</thead>' +
-                '<tbody>' + riskRekapBodyHtml + '</tbody>' +
-              '</table>' +
+            '<div class="surface-card border rounded-2xl p-5 shadow-xs">' +
+              '<h2 class="text-sm font-bold text-main mb-3">Ringkasan per Regional (Klik untuk Filter)</h2>' +
+              '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">' + regions + '</div>' +
             '</div>' +
           '</div>';
 
@@ -3231,11 +2472,13 @@ function perbaikiStrukturSemuaBandara() {
 
         container.innerHTML =
           '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
+            // Header Resmi Formulir (Navy)
             '<div class="bg-gradient-to-r from-[#0f2d52] to-[#1e4976] text-white px-5 py-4 text-center">' +
               '<div class="text-sm sm:text-base font-extrabold tracking-wide">FORMULIR CHECKLIST SAFETY ASSESSMENT BANDAR UDARA</div>' +
               '<div class="text-[11px] sm:text-xs font-medium opacity-90 mt-0.5">PERIODE ANGKUTAN UDARA NATAL 2026 DAN TAHUN BARU 2027</div>' +
             '</div>' +
 
+            // Metadata B4, B5, F4, F5 + Pilihan Bandara Formulir
             '<div class="p-4 border-b space-y-3" style="border-color:var(--border-color)">' +
               '<div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2 border-b" style="border-color:var(--border-color)">' +
                 '<div class="flex flex-wrap items-center gap-2">' +
@@ -3272,6 +2515,7 @@ function perbaikiStrukturSemuaBandara() {
               '</div>' +
             '</div>' +
 
+            // Tabel 8 Kolom Resmi
             '<div class="overflow-x-auto max-h-[68vh]">' +
               '<table class="checklist-table w-full text-left border-collapse">' +
                 '<thead class="bg-[#0f2d52] text-white text-[11px] uppercase">' +
@@ -3317,29 +2561,29 @@ function perbaikiStrukturSemuaBandara() {
                   '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>' +
                   'Link Eviden' +
                 '</a>'
-              : '<span class="inline-block max-w-[155px] px-2 py-1 rounded-md surface-subtle border text-[10px] font-medium text-sec break-words whitespace-normal leading-snug">' + escapeHtml(media.label || '-') + '</span>');
+              : '<span class="inline-flex items-center px-2 py-1 rounded-md surface-subtle border text-[10px] font-semibold text-mut whitespace-nowrap">' + escapeHtml(media.label || '-') + '</span>');
 
           return '<tr class="border-b hover:bg-slate-50/70 transition" style="border-color:var(--border-color)">' +
-            '<td class="px-3 py-3 align-top whitespace-nowrap w-[105px]">' +
+            '<td class="px-4 py-3 align-top whitespace-nowrap">' +
               '<div class="font-extrabold text-sky-700 text-xs">' + escapeHtml(c.airport) + '</div>' +
               '<div class="font-mono text-xs font-bold text-emerald-700">' + escapeHtml(c.kodeKegiatan) + '</div>' +
               '<div class="text-[10px] text-mut mt-0.5 font-mono">' + escapeHtml(c.id) + '</div>' +
             '</td>' +
-            '<td class="px-3 py-3 align-top min-w-[210px] max-w-[270px]">' +
-              '<div class="text-xs font-semibold text-main leading-relaxed break-words">' + escapeHtml(c.uraianTemuan) + '</div>' +
-              '<div class="text-[11px] text-mut mt-1 leading-snug break-words"><strong>Area:</strong> ' + escapeHtml(c.areaLokasi || '-') + '</div>' +
+            '<td class="px-4 py-3 align-top max-w-xs">' +
+              '<div class="text-xs font-semibold text-main">' + escapeHtml(c.uraianTemuan) + '</div>' +
+              '<div class="text-[11px] text-mut mt-1"><strong>Area:</strong> ' + escapeHtml(c.areaLokasi || '-') + '</div>' +
             '</td>' +
-            '<td class="px-3 py-3 align-top w-[155px] max-w-[165px]">' + evidenCellHtml + '</td>' +
-            '<td class="px-3 py-3 align-top whitespace-nowrap text-center"><span class="inline-block text-[11px] font-bold px-2.5 py-1 rounded-full border ' + getBadgeClass(c.tingkatRisiko) + '">' + escapeHtml(c.tingkatRisiko) + '</span></td>' +
-            '<td class="px-3 py-3 align-top text-xs text-sec min-w-[185px] max-w-[250px] leading-relaxed break-words">' + escapeHtml(c.rencanaTindakLanjut || '-') + '</td>' +
-            '<td class="px-3 py-3 align-top text-xs min-w-[130px] max-w-[175px] break-words">' +
-              '<div class="font-semibold text-main leading-snug">' + escapeHtml(c.unitPic || '-') + '</div>' +
+            '<td class="px-3 py-3 align-top whitespace-nowrap">' + evidenCellHtml + '</td>' +
+            '<td class="px-4 py-3 align-top whitespace-nowrap"><span class="inline-block text-[11px] font-bold px-2.5 py-1 rounded-full border ' + getBadgeClass(c.tingkatRisiko) + '">' + escapeHtml(c.tingkatRisiko) + '</span></td>' +
+            '<td class="px-4 py-3 align-top text-xs text-sec max-w-xs">' + escapeHtml(c.rencanaTindakLanjut || '-') + '</td>' +
+            '<td class="px-4 py-3 align-top text-xs whitespace-nowrap">' +
+              '<div class="font-semibold text-main">' + escapeHtml(c.unitPic || '-') + '</div>' +
               '<div class="text-[11px] text-mut mt-0.5">Target: ' + escapeHtml(c.targetSelesai || '-') + '</div>' +
             '</td>' +
-            '<td class="px-3 py-3 align-top whitespace-nowrap">' +
-              '<select onchange="window.__quickCapStatus(\'' + escapeHtml(c.id) + '\', this.value)" class="text-[11px] font-bold px-2 py-1 rounded-full border cursor-pointer ' + getBadgeClass(c.statusPenyelesaian) + '">' + stOpts + '</select>' +
+            '<td class="px-4 py-3 align-top whitespace-nowrap">' +
+              '<select onchange="window.__quickCapStatus(\'' + escapeHtml(c.id) + '\', this.value)" class="text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer ' + getBadgeClass(c.statusPenyelesaian) + '">' + stOpts + '</select>' +
             '</td>' +
-            '<td class="px-3 py-3 align-top text-right whitespace-nowrap">' +
+            '<td class="px-4 py-3 align-top text-right whitespace-nowrap">' +
               '<div class="inline-flex gap-1">' +
                 '<button type="button" onclick="window.__editCap(\'' + escapeHtml(c.id) + '\')" class="px-2.5 py-1.5 rounded-lg border surface-subtle text-sec hover:text-sky-600 text-xs font-semibold cursor-pointer">Edit</button>' +
                 '<button type="button" onclick="window.__askDeleteCap(\'' + escapeHtml(c.id) + '\')" class="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold cursor-pointer">Hapus</button>' +
@@ -3364,14 +2608,14 @@ function perbaikiStrukturSemuaBandara() {
               '<table class="w-full text-left border-collapse">' +
                 '<thead class="bg-[#0f2d52] text-white text-[11px] uppercase">' +
                   '<tr>' +
-                    '<th class="px-3 py-3 whitespace-nowrap">Bandara / Kode</th>' +
-                    '<th class="px-3 py-3 min-w-[210px]">Uraian Temuan / Area</th>' +
-                    '<th class="px-3 py-3 w-[155px]">Foto / Eviden</th>' +
-                    '<th class="px-3 py-3 text-center whitespace-nowrap">Tingkat Risiko</th>' +
-                    '<th class="px-3 py-3 min-w-[185px]">Rencana Tindak Lanjut</th>' +
-                    '<th class="px-3 py-3 min-w-[130px]">Unit PIC &amp; Target</th>' +
-                    '<th class="px-3 py-3 whitespace-nowrap">Status</th>' +
-                    '<th class="px-3 py-3 text-right whitespace-nowrap">Aksi</th>' +
+                    '<th class="px-4 py-3">Bandara / Kode</th>' +
+                    '<th class="px-4 py-3">Uraian Temuan / Area</th>' +
+                    '<th class="px-3 py-3">Foto / Eviden</th>' +
+                    '<th class="px-4 py-3">Tingkat Risiko</th>' +
+                    '<th class="px-4 py-3">Rencana Tindak Lanjut</th>' +
+                    '<th class="px-4 py-3">Unit PIC &amp; Target</th>' +
+                    '<th class="px-4 py-3">Status</th>' +
+                    '<th class="px-4 py-3 text-right">Aksi</th>' +
                   '</tr>' +
                 '</thead>' +
                 '<tbody>' +
@@ -3393,6 +2637,7 @@ function perbaikiStrukturSemuaBandara() {
           return (ap.code + ' ' + ap.name + ' regional ' + ap.region).toLowerCase().indexOf(q) !== -1;
         });
 
+        // Data Ringkasan Matriks Risiko ICAO Doc 9859 (Per 22 Des 2026)
         const icaoRows = [
           { id: 'CAP-UUID-104', ap: 'DPS', kode: 'A.1.1', uraian: 'Indikasi hot spot terminal kabel SDP keberangkatan (Ruang Panel SCP Domestik)', status: 'In Progress (Target: 23 Des)', init: '4B (High)', initCls: 'st-high', impact: 'Kebakaran panel, arc flash, lumpuhnya pemeriksaan SCP', target: '2D (Low)', targetCls: 'st-low' },
           { id: 'Checklist Only', ap: 'CGK', kode: 'B.1.1', uraian: 'Ravelling STA 750 Runway 33 & alligator crack Taxiway A', status: 'Belum di-CAP', init: '4B (High)', initCls: 'st-high', impact: 'FOD terisap mesin jet, kerusakan ban, penutupan runway', target: '2C (Low-Mod)', targetCls: 'st-low-mod' },
@@ -3417,6 +2662,7 @@ function perbaikiStrukturSemuaBandara() {
 
         const kajianSectionHtml =
           '<div class="space-y-4">' +
+            // Ringkasan Eksekutif & Matriks Risiko ICAO
             '<div class="surface-card border rounded-2xl overflow-hidden shadow-xs">' +
               '<div class="bg-gradient-to-r from-[#0f2d52] to-[#1e4976] text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">' +
                 '<div>' +
@@ -3448,6 +2694,7 @@ function perbaikiStrukturSemuaBandara() {
                     '<tbody>' + icaoTableHtml + '</tbody>' +
                   '</table>' +
                 '</div>' +
+                // Rencana Aksi Strategis 0-48 Jam
                 '<div class="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">' +
                   '<div class="surface-subtle border rounded-xl p-3.5">' +
                     '<div class="font-extrabold text-main mb-1.5">Tindakan Segera (0–48 Jam)</div>' +
@@ -3593,184 +2840,6 @@ function perbaikiStrukturSemuaBandara() {
         document.getElementById('filterRegion').value = r;
         renderAll();
       };
-      window.__setSummaryTableMode = function (mode) {
-        state.summaryTableMode = mode;
-        renderSummaryTab(document.getElementById('tabContentArea'));
-      };
-      window.__exportSummaryExcel = function () {
-        exportSummaryToExcel();
-      };
-
-      /* State & Renderer Pop-up Card Detail Temuan dari Tabel Profil Risiko & CAP */
-      let activeRiskDetail = { risk: 'ALL', source: 'ALL', items: [], scopeLabel: '' };
-      function normalizeRiskCategoryKey(raw) {
-        const s = String(raw || '').toLowerCase().trim();
-        if (s === 'high') return 'High';
-        if (s === 'moderate to high') return 'Moderate to High';
-        if (s === 'moderate') return 'Moderate';
-        if (s === 'low to moderate') return 'Low to Moderate';
-        return 'Low';
-      }
-
-      window.__renderRiskDetailCards = function () {
-        const body = document.getElementById('riskDetailBody');
-        const metaInfo = document.getElementById('riskDetailMetaInfo');
-        const searchEl = document.getElementById('riskDetailSearch');
-        const q = searchEl ? searchEl.value.toLowerCase().trim() : '';
-        if (!body) return;
-
-        const filtered = activeRiskDetail.items.filter(function (entry) {
-          if (!q) return true;
-          const hay = entry.searchText.toLowerCase();
-          return hay.indexOf(q) !== -1;
-        });
-
-        if (metaInfo) {
-          metaInfo.textContent = 'Menampilkan ' + filtered.length + ' dari ' + activeRiskDetail.items.length + ' temuan';
-        }
-
-        if (!filtered.length) {
-          body.innerHTML = '<div class="text-center py-10 text-xs text-mut surface-card border rounded-xl">Tidak ada detail temuan yang sesuai dengan pencarian.</div>';
-          return;
-        }
-
-        body.innerHTML = filtered.map(function (entry) {
-          if (entry.kind === 'checklist') {
-            const it = entry.data;
-            const ap = getAirportObj(entry.airport);
-            return '<div class="surface-card border rounded-xl p-4 shadow-xs hover:border-sky-300 transition space-y-2.5">' +
-              '<div class="flex flex-wrap items-start justify-between gap-2">' +
-                '<div class="flex flex-wrap items-center gap-1.5">' +
-                  '<span class="px-2 py-0.5 rounded-md bg-[#0f2d52] text-white text-[11px] font-extrabold">' + escapeHtml(ap.code) + '</span>' +
-                  '<span class="text-[11px] font-semibold text-mut">Reg ' + escapeHtml(ap.region) + ' • ' + escapeHtml(ap.name) + '</span>' +
-                  '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-bold border border-slate-200">' + escapeHtml(it.kode) + '</span>' +
-                '</div>' +
-                '<div class="flex flex-wrap items-center gap-1.5">' +
-                  '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(it.status) + '">' + escapeHtml(it.status) + '</span>' +
-                  '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(it.risiko) + '">' + escapeHtml(it.risiko) + '</span>' +
-                  '<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">Checklist</span>' +
-                '</div>' +
-              '</div>' +
-              '<div>' +
-                '<div class="text-xs font-extrabold text-main">' + escapeHtml(it.kegiatan) + '</div>' +
-                '<div class="text-[11px] text-mut mt-0.5">' + escapeHtml(it.kelompok) + '</div>' +
-              '</div>' +
-              '<div class="surface-subtle border rounded-lg p-3 text-xs text-sec leading-relaxed">' +
-                '<span class="font-bold text-main">Temuan / Keterangan Lapangan: </span>' + escapeHtml(it.keterangan || 'Belum ada keterangan tertulis pada checklist.') +
-              '</div>' +
-              '<div class="flex items-center justify-between gap-2 pt-1">' +
-                '<span class="text-[10px] text-mut italic truncate max-w-[65%]">Standar: ' + escapeHtml(it.kriteria) + '</span>' +
-                '<button type="button" onclick="document.getElementById(\'riskDetailModal\').classList.add(\'hidden\');window.__openChecklistFor(\'' + escapeHtml(ap.code) + '\')" class="px-3 py-1.5 rounded-lg btn-accent text-[11px] font-semibold cursor-pointer shrink-0">Buka Checklist ' + escapeHtml(ap.code) + '</button>' +
-              '</div>' +
-            '</div>';
-          }
-
-          const c = entry.data;
-          const ap = getAirportObj(c.airport);
-          const media = parseEvidenMedia(c.evidenTemuan, c.evidenUrl);
-          const evidenHtml = media.isImage
-            ? '<button type="button" onclick="window.__previewEviden(\'' + escapeHtml(media.fullUrl || media.thumbUrl) + '\',\'' + escapeHtml(media.url) + '\',\'' + escapeHtml(c.airport + ' ' + c.kodeKegiatan) + '\')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-semibold cursor-pointer">' +
-                '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>' +
-                'Lihat Foto Eviden' +
-              '</button>'
-            : (media.url
-              ? '<a href="' + escapeHtml(media.url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-semibold">Buka Link Eviden ↗</a>'
-              : '<span class="text-[11px] text-mut">Eviden: ' + escapeHtml(media.label || '-') + '</span>');
-
-          return '<div class="surface-card border rounded-xl p-4 shadow-xs hover:border-sky-300 transition space-y-2.5">' +
-            '<div class="flex flex-wrap items-start justify-between gap-2">' +
-              '<div class="flex flex-wrap items-center gap-1.5">' +
-                '<span class="px-2 py-0.5 rounded-md bg-[#0f2d52] text-white text-[11px] font-extrabold">' + escapeHtml(ap.code) + '</span>' +
-                '<span class="text-[11px] font-semibold text-mut">Reg ' + escapeHtml(ap.region) + ' • ' + escapeHtml(ap.name) + '</span>' +
-                '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-mono text-[11px] font-bold border border-emerald-200">' + escapeHtml(c.kodeKegiatan || '-') + '</span>' +
-                '<span class="text-[10px] font-mono text-mut">' + escapeHtml(c.id) + '</span>' +
-              '</div>' +
-              '<div class="flex flex-wrap items-center gap-1.5">' +
-                '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(c.statusPenyelesaian) + '">' + escapeHtml(c.statusPenyelesaian) + '</span>' +
-                '<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ' + getBadgeClass(c.tingkatRisiko) + '">' + escapeHtml(c.tingkatRisiko) + '</span>' +
-                '<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">CAP</span>' +
-              '</div>' +
-            '</div>' +
-            '<div class="text-xs font-bold text-main leading-relaxed">' + escapeHtml(c.uraianTemuan || '-') + '</div>' +
-            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">' +
-              '<div class="surface-subtle border rounded-lg px-3 py-2"><span class="font-bold text-mut uppercase text-[10px] block">Area / Lokasi Spesifik</span><span class="text-main font-semibold">' + escapeHtml(c.areaLokasi || '-') + '</span></div>' +
-              '<div class="surface-subtle border rounded-lg px-3 py-2"><span class="font-bold text-mut uppercase text-[10px] block">Unit PIC &amp; Target Selesai</span><span class="text-main font-semibold">' + escapeHtml(c.unitPic || '-') + '</span> <span class="text-mut">• Target: ' + escapeHtml(c.targetSelesai || '-') + '</span></div>' +
-            '</div>' +
-            '<div class="surface-subtle border rounded-lg p-3 text-xs text-sec leading-relaxed">' +
-              '<span class="font-bold text-main">Rencana Tindak Lanjut / Mitigasi: </span>' + escapeHtml(c.rencanaTindakLanjut || '-') +
-            '</div>' +
-            '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
-              '<div>' + evidenHtml + '</div>' +
-              '<div class="flex items-center gap-1.5">' +
-                '<button type="button" onclick="window.__editCap(\'' + escapeHtml(c.id) + '\')" class="px-3 py-1.5 rounded-lg border surface-subtle text-sec hover:text-sky-600 text-[11px] font-semibold cursor-pointer">Edit CAP</button>' +
-                '<button type="button" onclick="document.getElementById(\'riskDetailModal\').classList.add(\'hidden\');state.airportFilter=\'' + escapeHtml(ap.code) + '\';state.activeTab=\'cap\';renderAll();" class="px-3 py-1.5 rounded-lg btn-accent text-[11px] font-semibold cursor-pointer">Buka Tab CAP</button>' +
-              '</div>' +
-            '</div>' +
-          '</div>';
-        }).join('');
-      };
-
-      window.__openRiskDetail = function (riskCategory, sourceType) {
-        const aps = state.airportFilter !== 'ALL' ? [getAirportObj(state.airportFilter)] : getFilteredAirports();
-        const codeSet = {};
-        aps.forEach(function (a) { codeSet[a.code] = true; });
-        const scopeLabel = state.airportFilter !== 'ALL'
-          ? (state.airportFilter + ' — ' + getAirportObj(state.airportFilter).name)
-          : (state.regionFilter !== 'ALL' ? ('Regional ' + state.regionFilter + ' (' + aps.length + ' Bandara)') : 'Korporasi (34 Bandara)');
-
-        const items = [];
-        const matchRisk = function (val) {
-          return riskCategory === 'ALL' || normalizeRiskCategoryKey(val) === riskCategory;
-        };
-
-        if (sourceType === 'checklist' || sourceType === 'ALL') {
-          aps.forEach(function (ap) {
-            getAirportChecklist(ap.code).forEach(function (it) {
-              const st = String(it.status || '').toLowerCase().trim();
-              if ((st === 'sebagian sesuai' || st === 'tidak sesuai') && matchRisk(it.risiko)) {
-                items.push({
-                  kind: 'checklist',
-                  airport: ap.code,
-                  data: it,
-                  searchText: [ap.code, ap.name, it.kode, it.kelompok, it.kegiatan, it.keterangan, it.status, it.risiko].join(' ')
-                });
-              }
-            });
-          });
-        }
-
-        if (sourceType !== 'checklist') {
-          state.capList.forEach(function (c) {
-            if (!codeSet[c.airport]) return;
-            if (!matchRisk(c.tingkatRisiko)) return;
-            if (sourceType !== 'ALL' && String(c.statusPenyelesaian || '').toLowerCase().trim() !== String(sourceType).toLowerCase().trim()) return;
-            const ap = getAirportObj(c.airport);
-            items.push({
-              kind: 'cap',
-              airport: c.airport,
-              data: c,
-              searchText: [c.airport, ap.name, c.id, c.kodeKegiatan, c.uraianTemuan, c.areaLokasi, c.rencanaTindakLanjut, c.unitPic, c.statusPenyelesaian, c.tingkatRisiko].join(' ')
-            });
-          });
-        }
-
-        activeRiskDetail = { risk: riskCategory, source: sourceType, items: items, scopeLabel: scopeLabel };
-
-        const riskLabel = riskCategory === 'ALL' ? 'Semua Kategori Risiko' : ('Risiko ' + riskCategory);
-        const sourceLabel = sourceType === 'checklist'
-          ? 'Temuan Checklist'
-          : (sourceType === 'ALL' ? 'Semua Temuan (Checklist & CAP)' : ('Status CAP: ' + sourceType));
-
-        document.getElementById('riskDetailTitle').textContent = riskLabel + ' — ' + sourceLabel;
-        document.getElementById('riskDetailSubtitle').textContent = 'Cakupan: ' + scopeLabel;
-        document.getElementById('riskDetailCountBadge').textContent = items.length + ' temuan';
-        const sInput = document.getElementById('riskDetailSearch');
-        if (sInput) sInput.value = '';
-
-        window.__renderRiskDetailCards();
-        document.getElementById('riskDetailModal').classList.remove('hidden');
-      };
-
       window.__openChecklistFor = function (code) {
         state.checklistAirport = code;
         state.airportFilter = code;
@@ -3900,18 +2969,7 @@ function perbaikiStrukturSemuaBandara() {
        * M. INISIALISASI DOM & EVENT LISTENERS
        * ================================================================ */
       function initApp() {
-        // Dukung konfigurasi otomatis via parameter URL (?webapp=...&secret=...) jika link dibagikan
-        try {
-          const urlParams = new URLSearchParams(window.location.search);
-          const qpUrl = urlParams.get('webapp') || urlParams.get('url');
-          const qpSecret = urlParams.get('secret');
-          if (qpUrl && qpUrl.indexOf('/exec') !== -1) {
-            state.webAppUrl = qpUrl.trim();
-            if (qpSecret) state.apiSecret = qpSecret.trim();
-            Storage.set('nataru_sync_cfg_v27', { webAppUrl: state.webAppUrl, apiSecret: state.apiSecret, autoSync: state.autoSync });
-          }
-        } catch (eQp) {}
-
+        // Tab klik
         document.querySelectorAll('.nav-tab').forEach(function (btn) {
           btn.addEventListener('click', function () {
             state.activeTab = btn.getAttribute('data-tab');
@@ -3922,12 +2980,14 @@ function perbaikiStrukturSemuaBandara() {
           });
         });
 
+        // Tema
         document.getElementById('themeSelect').addEventListener('change', function (e) {
           state.theme = e.target.value;
           Storage.set('nataru_theme_v27', state.theme);
           renderAll();
         });
 
+        // Filter
         document.getElementById('filterRegion').addEventListener('change', function (e) {
           state.regionFilter = e.target.value;
           state.airportFilter = 'ALL';
@@ -3965,6 +3025,7 @@ function perbaikiStrukturSemuaBandara() {
           renderAll();
         });
 
+        // Header Buttons
         document.getElementById('btnOpenConfig').addEventListener('click', window.__openConfig);
         document.getElementById('btnSyncNow').addEventListener('click', function () {
           const targetCode = state.activeTab === 'checklist' ? state.checklistAirport : (state.airportFilter !== 'ALL' ? state.airportFilter : 'CGK');
@@ -3975,6 +3036,7 @@ function perbaikiStrukturSemuaBandara() {
           renderSyncLogs();
         });
 
+        // Modal Konfigurasi
         const closeConfig = function () { document.getElementById('configModal').classList.add('hidden'); };
         document.getElementById('btnCloseConfig').addEventListener('click', closeConfig);
         document.getElementById('btnCancelConfig').addEventListener('click', closeConfig);
@@ -4027,6 +3089,7 @@ function perbaikiStrukturSemuaBandara() {
           copyTextToClipboard(code, 'Script Code.gs lengkap (v2.7) berhasil disalin!');
         });
 
+        // Modal CAP
         const closeCap = function () { document.getElementById('capModal').classList.add('hidden'); };
         document.getElementById('btnAddCapTop').addEventListener('click', function () {
           state.editingCapId = null;
@@ -4067,6 +3130,7 @@ function perbaikiStrukturSemuaBandara() {
           syncCapUpsertRemote(item);
         });
 
+        // Modal Delete CAP
         const closeDel = function () { document.getElementById('deleteModal').classList.add('hidden'); state.deleteTargetId = null; };
         document.getElementById('btnCancelDelete').addEventListener('click', closeDel);
         document.getElementById('btnConfirmDelete').addEventListener('click', function () {
@@ -4082,6 +3146,7 @@ function perbaikiStrukturSemuaBandara() {
           }
         });
 
+        // Modal Lightbox Foto Eviden
         const lbModal = document.getElementById('evidenLightboxModal');
         const closeLb = function () {
           lbModal.classList.add('hidden');
@@ -4090,21 +3155,12 @@ function perbaikiStrukturSemuaBandara() {
         document.getElementById('btnCloseLightbox').addEventListener('click', closeLb);
         lbModal.addEventListener('click', function (e) { if (e.target === lbModal) closeLb(); });
 
-        const rdModal = document.getElementById('riskDetailModal');
-        const closeRd = function () { rdModal.classList.add('hidden'); };
-        document.getElementById('btnCloseRiskDetail').addEventListener('click', closeRd);
-        document.getElementById('btnCloseRiskDetailBottom').addEventListener('click', closeRd);
-        rdModal.addEventListener('click', function (e) { if (e.target === rdModal) closeRd(); });
-        document.getElementById('riskDetailSearch').addEventListener('input', window.__renderRiskDetailCards);
-
+        // Render awal + cek koneksi + auto-load data asli dari sumber Google Sheets
         addLog('SYS', 'INIT', 'Dashboard siap (34 bandara, 41 item Checklist Inspeksi resmi, 3 banner A/B/C).');
         renderAll();
         setupAutoSyncTimer();
         pingWebApp(false).then(function (pingData) {
           if (pingData && pingData.status === 'ONLINE') {
-            autoSyncAllAirportsFromSource();
-          } else {
-            // Tetap coba tarik snapshot sekali agar perangkat baru tidak tertahan di Mode Lokal
             autoSyncAllAirportsFromSource();
           }
         });
