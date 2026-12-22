@@ -1401,45 +1401,45 @@ function perbaikiStrukturSemuaBandara() {
 
       const AIRPORTS_34 = [
         // Regional I (4 Bandara)
-        { code: 'CGK', name: 'Soekarno-Hatta (Tangerang)', region: 'I' },
         { code: 'HLP', name: 'Halim Perdanakusuma (Jakarta)', region: 'I' },
         { code: 'BDO', name: 'Husein Sastranegara (Bandung)', region: 'I' },
         { code: 'KJT', name: 'Kertajati (Majalengka)', region: 'I' },
+        { code: 'CGK', name: 'Soekarno-Hatta (Tangerang)', region: 'I' },
         // Regional II (4 Bandara)
+        { code: 'BWX', name: 'Banyuwangi (Banyuwangi)', region: 'II' },
         { code: 'DPS', name: 'I Gusti Ngurah Rai (Bali)', region: 'II' },
         { code: 'LOP', name: 'Zainuddin Abdul Madjid (Lombok)', region: 'II' },
         { code: 'KOE', name: 'El Tari (Kupang)', region: 'II' },
-        { code: 'BWI', name: 'Banyuwangi (Banyuwangi)', region: 'II' },
         // Regional III (11 Bandara)
-        { code: 'KNO', name: 'Kualanamu (Deli Serdang)', region: 'III' },
         { code: 'BTJ', name: 'Sultan Iskandar Muda (Banda Aceh)', region: 'III' },
+        { code: 'DTB', name: 'Sisingamangaraja XII (Silangit)', region: 'III' },
         { code: 'PDG', name: 'Minangkabau (Padang)', region: 'III' },
         { code: 'PKU', name: 'Sultan Syarif Kasim II (Pekanbaru)', region: 'III' },
-        { code: 'PLM', name: 'Sultan Mahmud Badaruddin II (Palembang)', region: 'III' },
-        { code: 'PNK', name: 'Supadio (Pontianak)', region: 'III' },
         { code: 'DJB', name: 'Sultan Thaha (Jambi)', region: 'III' },
+        { code: 'PLM', name: 'Sultan Mahmud Badaruddin II (Palembang)', region: 'III' },
+        { code: 'BKS', name: 'Fatmawati Soekarno (Bengkulu)', region: 'III' },
+        { code: 'TKG', name: 'Radin Inten II (Lampung)', region: 'III' },
         { code: 'PGK', name: 'Depati Amir (Pangkalpinang)', region: 'III' },
         { code: 'TJQ', name: 'H.A.S. Hanandjoeddin (Tanjung Pandan)', region: 'III' },
-        { code: 'TKG', name: 'Radin Inten II (Lampung)', region: 'III' },
         { code: 'TNJ', name: 'Raja Haji Fisabilillah (Tanjung Pinang)', region: 'III' },
         // Regional IV (6 Bandara)
-        { code: 'SUB', name: 'Juanda (Surabaya)', region: 'IV' },
-        { code: 'YIA', name: 'Yogyakarta International Airport (Kulon Progo)', region: 'IV' },
-        { code: 'SRG', name: 'Jenderal Ahmad Yani (Semarang)', region: 'IV' },
         { code: 'SOC', name: 'Adi Soemarmo (Solo)', region: 'IV' },
-        { code: 'JOG', name: 'Adisutjipto (Yogyakarta)', region: 'IV' },
+        { code: 'SRG', name: 'Jenderal Ahmad Yani (Semarang)', region: 'IV' },
         { code: 'PWL', name: 'Jenderal Besar Soedirman (Purbalingga)', region: 'IV' },
+        { code: 'JOG', name: 'Adisutjipto (Yogyakarta)', region: 'IV' },
+        { code: 'YIA', name: 'Yogyakarta International Airport (Kulon Progo)', region: 'IV' },
+        { code: 'SUB', name: 'Juanda (Surabaya)', region: 'IV' },
         // Regional V (5 Bandara)
-        { code: 'UPG', name: 'Sultan Hasanuddin (Makassar)', region: 'V' },
-        { code: 'BPN', name: 'SAMS Sepinggan (Balikpapan)', region: 'V' },
         { code: 'MDC', name: 'Sam Ratulangi (Manado)', region: 'V' },
-        { code: 'BDJ', name: 'Syamsudin Noor (Banjarmasin)', region: 'V' },
+        { code: 'UPG', name: 'Sultan Hasanuddin (Makassar)', region: 'V' },
         { code: 'AMQ', name: 'Pattimura (Ambon)', region: 'V' },
+        { code: 'DJJ', name: 'Sentani (Jayapura)', region: 'V' },
+        { code: 'BIK', name: 'Frans Kaisiepo (Biak)', region: 'V' },
         // Regional VI (4 Bandara)
-        { code: 'DJJ', name: 'Sentani (Jayapura)', region: 'VI' },
-        { code: 'BIK', name: 'Frans Kaisiepo (Biak)', region: 'VI' },
-        { code: 'TIM', name: 'Mozes Kilangin (Timika)', region: 'VI' },
-        { code: 'SOQ', name: 'Domine Eduard Osok (Sorong)', region: 'VI' }
+        { code: 'PNK', name: 'Supadio (Pontianak)', region: 'VI' },
+        { code: 'PKY', name: 'Tjilik Riwut (Palangka Raya)', region: 'VI' },
+        { code: 'BDJ', name: 'Syamsudin Noor (Banjarmasin)', region: 'VI' },
+        { code: 'BPN', name: 'SAMS Sepinggan (Balikpapan)', region: 'VI' }
       ];
 
       // 41 Item Checklist Resmi (A: 17 item, B: 20 item, C: 4 item)
@@ -2239,7 +2239,7 @@ function perbaikiStrukturSemuaBandara() {
 
       async function autoSyncAllAirportsFromSource() {
         if (state.liveSyncProgress.active) return;
-        const priority = ['CGK', 'SUB', 'DPS', 'UPG', 'BPN', 'YIA', 'KNO', 'HLP'];
+        const priority = ['CGK', 'SUB', 'DPS', 'UPG', 'BPN', 'YIA', 'BDJ', 'HLP'];
         const queue = [];
         priority.forEach(function (c) {
           if (AIRPORTS_34.some(function (a) { return a.code === c; }) && queue.indexOf(c) === -1) queue.push(c);
