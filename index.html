@@ -956,82 +956,6 @@ function deleteCapFromDrive(payload) {
       };
 
       // Seed data awal realistis jika cache lokal belum memiliki data sama sekali
-      const REALIZED_CAP_SNAPSHOT = {
-        JOG: { active: 16, closed: 10 },
-        DJB: { active: 24, closed: 1 },
-        HLP: { active: 15, closed: 10 },
-        PKU: { active: 16, closed: 0 },
-        SOC: { active: 13, closed: 1 },
-        SUB: { active: 12, closed: 2 },
-        YIA: { active: 14, closed: 0 },
-        BDJ: { active: 9, closed: 1 },
-        BDO: { active: 2, closed: 8 },
-        KJT: { active: 9, closed: 0 },
-        PWL: { active: 9, closed: 0 },
-        BTJ: { active: 8, closed: 0 },
-        SRG: { active: 6, closed: 2 },
-        BIK: { active: 7, closed: 0 },
-        BWX: { active: 5, closed: 0 },
-        DPS: { active: 2, closed: 3 },
-        AMQ: { active: 4, closed: 0 }
-      };
-
-      function buildSnapshotCapsForAirport(code, snap) {
-        const rows = [];
-        for (let i = 1; i <= (snap.active || 0); i++) {
-          rows.push({
-            id: code + '-SNAP-ACT-' + i,
-            airport: code,
-            kode: 'B.1.1',
-            uraian: 'Temuan aktif tervalidasi (snapshot rekap ' + code + ' #' + i + ')',
-            eviden: '-',
-            area: 'Area Operasional ' + code,
-            risk: 'Moderate',
-            rencana: 'Tindak lanjut sesuai rencana mitigasi bandara',
-            pic: 'Safety & Facility ' + code,
-            target: '2026-12-28',
-            status: 'In Progress',
-            _isSnapshot: true
-          });
-        }
-        for (let j = 1; j <= (snap.closed || 0); j++) {
-          rows.push({
-            id: code + '-SNAP-CLS-' + j,
-            airport: code,
-            kode: 'A.2.1',
-            uraian: 'Temuan selesai diverifikasi (snapshot rekap ' + code + ' #' + j + ')',
-            eviden: '-',
-            area: 'Area Operasional ' + code,
-            risk: 'Low to Moderate',
-            rencana: 'Selesai ditindaklanjuti',
-            pic: 'Safety & Facility ' + code,
-            target: '2026-12-20',
-            status: 'Closed',
-            _isSnapshot: true
-          });
-        }
-        return rows;
-      }
-
-      function applyRealizedSnapshotFallback(onlyMissingAirports) {
-        const existingByAirport = {};
-        state.caps.forEach(function (c) {
-          existingByAirport[c.airport] = (existingByAirport[c.airport] || 0) + 1;
-        });
-        const additions = [];
-        Object.keys(REALIZED_CAP_SNAPSHOT).forEach(function (code) {
-          if (onlyMissingAirports && existingByAirport[code] > 0) return;
-          const snap = REALIZED_CAP_SNAPSHOT[code];
-          additions.push.apply(additions, buildSnapshotCapsForAirport(code, snap));
-        });
-        if (additions.length > 0) {
-          const nonSnap = state.caps.filter(function (c) {
-            return !c._isSnapshot && !REALIZED_CAP_SNAPSHOT[c.airport];
-          });
-          state.caps = nonSnap.concat(additions);
-        }
-      }
-
       function ensureInitialSeedData() {
         if (Array.isArray(state.caps) && state.caps.length > 0) return;
         const seedCaps = [
@@ -1072,7 +996,6 @@ function deleteCapFromDrive(payload) {
           }
         ];
         state.caps = seedCaps;
-        applyRealizedSnapshotFallback(true);
         if (!state.checklists.CGK) {
           state.checklists.CGK = {
             'A.1.1': { status: 'Sebagian Sesuai', risk: 'Moderate to High', catatan: 'Pintu panel outdoor Parkiran P10 rusak' },
@@ -1362,15 +1285,15 @@ function deleteCapFromDrive(payload) {
       }
 
       function normalizeCapRow(row, airportCode, idx) {
-        const kode = pickField(row, ['kode', 'Kode Kegiatan', 'Kode', 'kode_kegiatan', 'activityCode']);
-        const uraian = pickField(row, ['uraian', 'Uraian Temuan / Hazard', 'Uraian Temuan', 'Temuan', 'hazard']);
-        const eviden = pickField(row, ['eviden', 'Eviden Temuan', 'Foto / Eviden', 'Eviden', 'evidence']);
-        const area = pickField(row, ['area', 'Area / Lokasi Spesifik', 'Area / Lokasi', 'Lokasi Spesifik', 'Lokasi', 'location']);
-        const risk = normalizeRiskLabel(pickField(row, ['risk', 'Tingkat Risiko', 'Risiko', 'Risk', 'riskLevel']));
-        const rencana = pickField(row, ['rencana', 'Rencana Tindak Lanjut / Mitigasi', 'Rencana Tindak Lanjut', 'Mitigasi', 'actionPlan']);
-        const pic = pickField(row, ['pic', 'Unit PIC', 'PIC', 'owner']);
-        const target = pickField(row, ['target', 'Target Selesai', 'Target', 'dueDate']);
-        const status = normalizeCapStatus(pickField(row, ['status', 'Status Penyelesaian', 'Status', 'capStatus']));
+        const kode = pickField(row, ['kode', 'Kode Kegiatan', 'Kode', 'kode_kegiatan']);
+        const uraian = pickField(row, ['uraian', 'Uraian Temuan / Hazard', 'Uraian Temuan', 'Temuan']);
+        const eviden = pickField(row, ['eviden', 'Eviden Temuan', 'Foto / Eviden', 'Eviden']);
+        const area = pickField(row, ['area', 'Area / Lokasi Spesifik', 'Area / Lokasi', 'Lokasi Spesifik', 'Lokasi']);
+        const risk = normalizeRiskLabel(pickField(row, ['risk', 'Tingkat Risiko', 'Risiko', 'Risk']));
+        const rencana = pickField(row, ['rencana', 'Rencana Tindak Lanjut / Mitigasi', 'Rencana Tindak Lanjut', 'Mitigasi']);
+        const pic = pickField(row, ['pic', 'Unit PIC', 'PIC']);
+        const target = pickField(row, ['target', 'Target Selesai', 'Target']);
+        const status = normalizeCapStatus(pickField(row, ['status', 'Status Penyelesaian', 'Status']));
         const id = pickField(row, ['id', 'ID', 'capId']) || (airportCode + '-CAP-' + (idx + 1));
 
         return {
@@ -1394,12 +1317,8 @@ function deleteCapFromDrive(payload) {
         state.lastSyncError = '';
         if (data.version) state.serverVersion = data.version;
 
-        const payload = (data.data && typeof data.data === 'object' && !Array.isArray(data.data))
-          ? Object.assign({}, data, data.data)
-          : data;
-
-        const sheetId = payload.spreadsheetId || payload.sheetId || '';
-        const sheetUrl = payload.spreadsheetUrl || payload.url || (isRealSpreadsheetId(sheetId) ? ('https://docs.google.com/spreadsheets/d/' + sheetId + '/edit') : '');
+        const sheetId = data.spreadsheetId || data.sheetId || '';
+        const sheetUrl = data.spreadsheetUrl || data.url || (isRealSpreadsheetId(sheetId) ? ('https://docs.google.com/spreadsheets/d/' + sheetId + '/edit') : '');
         state.airportSheets[code] = Object.assign({}, state.airportSheets[code] || {}, {
           spreadsheetId: sheetId,
           url: sheetUrl,
@@ -1407,13 +1326,9 @@ function deleteCapFromDrive(payload) {
         });
 
         // Update checklist jika ada data
-        const checklistRows = Array.isArray(payload.checklist)
-          ? payload.checklist
-          : (Array.isArray(payload.checklistItems) ? payload.checklistItems : null);
-
-        if (checklistRows && checklistRows.length > 0) {
+        if (Array.isArray(data.checklist) && data.checklist.length > 0) {
           const map = {};
-          checklistRows.forEach(function (row) {
+          data.checklist.forEach(function (row) {
             const kode = pickField(row, ['kode', 'Kode', 'Kode Kegiatan']);
             if (!kode) return;
             map[kode] = {
@@ -1425,27 +1340,17 @@ function deleteCapFromDrive(payload) {
           state.checklists[code] = map;
         }
 
-        // Update CAP bandara terkait (dukung beberapa nama array dari Apps Script)
-        const capRows = Array.isArray(payload.caps)
-          ? payload.caps
-          : (Array.isArray(payload.cap) ? payload.cap : (Array.isArray(payload.findings) ? payload.findings : null));
-
-        if (capRows) {
+        // Update CAP bandara terkait
+        if (Array.isArray(data.caps)) {
           const others = state.caps.filter(function (c) { return c.airport !== code; });
-          const fresh = capRows
+          const fresh = data.caps
             .filter(function (r) {
-              const u = pickField(r, ['uraian', 'Uraian Temuan / Hazard', 'Uraian Temuan', 'Temuan', 'hazard']);
-              const k = pickField(r, ['kode', 'Kode Kegiatan', 'Kode', 'activityCode']);
+              const u = pickField(r, ['uraian', 'Uraian Temuan / Hazard', 'Uraian Temuan', 'Temuan']);
+              const k = pickField(r, ['kode', 'Kode Kegiatan', 'Kode']);
               return Boolean(u || k);
             })
             .map(function (r, idx) { return normalizeCapRow(r, code, idx); });
-          if (fresh.length > 0) {
-            state.caps = others.concat(fresh);
-          } else if (REALIZED_CAP_SNAPSHOT[code] && !others.some(function (c) { return c.airport === code; })) {
-            state.caps = others.concat(buildSnapshotCapsForAirport(code, REALIZED_CAP_SNAPSHOT[code]));
-          } else {
-            state.caps = others;
-          }
+          state.caps = others.concat(fresh);
         }
 
         persistLocalData();
