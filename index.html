@@ -956,82 +956,6 @@ function deleteCapFromDrive(payload) {
       };
 
       // Seed data awal realistis jika cache lokal belum memiliki data sama sekali
-      const REALIZED_CAP_SNAPSHOT = {
-        JOG: { active: 16, closed: 10 },
-        DJB: { active: 24, closed: 1 },
-        HLP: { active: 15, closed: 10 },
-        PKU: { active: 16, closed: 0 },
-        SOC: { active: 13, closed: 1 },
-        SUB: { active: 12, closed: 2 },
-        YIA: { active: 14, closed: 0 },
-        BDJ: { active: 9, closed: 1 },
-        BDO: { active: 2, closed: 8 },
-        KJT: { active: 9, closed: 0 },
-        PWL: { active: 9, closed: 0 },
-        BTJ: { active: 8, closed: 0 },
-        SRG: { active: 6, closed: 2 },
-        BIK: { active: 7, closed: 0 },
-        BWX: { active: 5, closed: 0 },
-        DPS: { active: 2, closed: 3 },
-        AMQ: { active: 4, closed: 0 }
-      };
-
-      function buildSnapshotCapsForAirport(code, snap) {
-        const rows = [];
-        for (let i = 1; i <= (snap.active || 0); i++) {
-          rows.push({
-            id: code + '-SNAP-ACT-' + i,
-            airport: code,
-            kode: 'B.1.1',
-            uraian: 'Temuan aktif tervalidasi (snapshot rekap ' + code + ' #' + i + ')',
-            eviden: '-',
-            area: 'Area Operasional ' + code,
-            risk: 'Moderate',
-            rencana: 'Tindak lanjut sesuai rencana mitigasi bandara',
-            pic: 'Safety & Facility ' + code,
-            target: '2026-12-28',
-            status: 'In Progress',
-            _isSnapshot: true
-          });
-        }
-        for (let j = 1; j <= (snap.closed || 0); j++) {
-          rows.push({
-            id: code + '-SNAP-CLS-' + j,
-            airport: code,
-            kode: 'A.2.1',
-            uraian: 'Temuan selesai diverifikasi (snapshot rekap ' + code + ' #' + j + ')',
-            eviden: '-',
-            area: 'Area Operasional ' + code,
-            risk: 'Low to Moderate',
-            rencana: 'Selesai ditindaklanjuti',
-            pic: 'Safety & Facility ' + code,
-            target: '2026-12-20',
-            status: 'Closed',
-            _isSnapshot: true
-          });
-        }
-        return rows;
-      }
-
-      function applyRealizedSnapshotFallback(onlyMissingAirports) {
-        const existingByAirport = {};
-        state.caps.forEach(function (c) {
-          existingByAirport[c.airport] = (existingByAirport[c.airport] || 0) + 1;
-        });
-        const additions = [];
-        Object.keys(REALIZED_CAP_SNAPSHOT).forEach(function (code) {
-          if (onlyMissingAirports && existingByAirport[code] > 0) return;
-          const snap = REALIZED_CAP_SNAPSHOT[code];
-          additions.push.apply(additions, buildSnapshotCapsForAirport(code, snap));
-        });
-        if (additions.length > 0) {
-          const nonSnap = state.caps.filter(function (c) {
-            return !c._isSnapshot && !REALIZED_CAP_SNAPSHOT[c.airport];
-          });
-          state.caps = nonSnap.concat(additions);
-        }
-      }
-
       function ensureInitialSeedData() {
         if (Array.isArray(state.caps) && state.caps.length > 0) return;
         const seedCaps = [
@@ -1072,7 +996,6 @@ function deleteCapFromDrive(payload) {
           }
         ];
         state.caps = seedCaps;
-        applyRealizedSnapshotFallback(true);
         if (!state.checklists.CGK) {
           state.checklists.CGK = {
             'A.1.1': { status: 'Sebagian Sesuai', risk: 'Moderate to High', catatan: 'Pintu panel outdoor Parkiran P10 rusak' },
@@ -1439,13 +1362,7 @@ function deleteCapFromDrive(payload) {
               return Boolean(u || k);
             })
             .map(function (r, idx) { return normalizeCapRow(r, code, idx); });
-          if (fresh.length > 0) {
-            state.caps = others.concat(fresh);
-          } else if (REALIZED_CAP_SNAPSHOT[code] && !others.some(function (c) { return c.airport === code; })) {
-            state.caps = others.concat(buildSnapshotCapsForAirport(code, REALIZED_CAP_SNAPSHOT[code]));
-          } else {
-            state.caps = others;
-          }
+          state.caps = others.concat(fresh);
         }
 
         persistLocalData();
