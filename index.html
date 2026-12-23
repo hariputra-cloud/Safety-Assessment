@@ -783,8 +783,12 @@ function resolveAirportSpreadsheet(code, namaBandara, createIfMissing, explicitS
   };
   const hitFolder = findInIter(folder.getFiles());
   if (hitFolder) return hitFolder;
-  const hitDrive = findInIter(DriveApp.searchFiles("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and name contains '" + code + "' and name contains 'Safety Assessment'"));
-  if (hitDrive) return hitDrive;
+  try {
+    const safeCode = String(code || "").replace(/'/g, "\\'");
+    const q = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and name contains '" + safeCode + "' and name contains 'Safety Assessment'";
+    const hitDrive = findInIter(DriveApp.searchFiles(q));
+    if (hitDrive) return hitDrive;
+  } catch (e) {}
   if (!createIfMissing) return null;
   const desiredName = "Safety Assessment Nataru 2026 - " + code + " (" + namaBandara + ")";
   const copiedFile = DriveApp.getFileById(CONFIG.TEMPLATE_SPREADSHEET_ID).makeCopy(desiredName, folder);
