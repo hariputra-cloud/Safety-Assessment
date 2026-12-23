@@ -1593,6 +1593,80 @@ function readAirportSnapshot(target) {
         }
       }
 
+      async function ensureAndOpenAirportSpreadsheet(code) {
+        const cleanCode = String(code || state.checklistAirport || 'KJT').toUpperCase().trim();
+        const ap = getAirportObj(cleanCode);
+        const existingInfo = state.airportSheets[cleanCode] || {};
+        const existingId = isRealSpreadsheetId(existingInfo.spreadsheetId)
+          ? existingInfo.spreadsheetId
+          : (isRealSpreadsheetId(ap.refSheetId) ? ap.refSheetId : '');
+
+        if (existingId) {
+          const directUrl = existingInfo.spreadsheetUrl || ('https://docs.google.com/spreadsheets/d/' + existingId + '/edit');
+          window.open(directUrl, '_blank', 'noopener,noreferrer');
+          return;
+        }
+
+        if (!state.webAppUrl) {
+          showToast('URL Web App belum dikonfigurasi. Buka Konfigurasi Sync terlebih dahulu.', 'warning');
+          return;
+        }
+
+        const btn = document.getElementById('btnOpenAirportSheet');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Menyiapkan Sheets ' + cleanCode + '...';
+        }
+
+        // Buka tab kosong secara sinkron agar tidak diblokir popup blocker browser
+        const popup = window.open('about:blank', '_blank');
+        if (popup) {
+          try {
+            popup.document.title = 'Menyiapkan Spreadsheet ' + cleanCode + '...';
+            popup.document.body.innerHTML =
+              '<div style="font-family:Inter,system-ui,sans-serif;padding:32px;color:#0f172a;">' +
+                '<h3 style="margin:0 0 8px;">Menyiapkan Google Sheets untuk ' + escapeHtml(cleanCode + ' — ' + ap.name) + '...</h3>' +
+                '<p style="margin:0;color:#475569;font-size:14px;">Mohon tunggu sebentar, halaman akan dialihkan otomatis ke spreadsheet.</p>' +
+              '</div>';
+          } catch (e) {}
+        }
+
+        setSyncing(true);
+        try {
+          const snap = await callGasJsonp({
+            action: 'ENSURE_AIRPORT_SHEET',
+            api_secret: state.apiSecret,
+            kode_bandara: cleanCode,
+            airport: cleanCode,
+            nama_bandara: ap.name
+          }, 30000);
+
+          if (!snap || !snap.success || !isRealSpreadsheetId(snap.spreadsheetId)) {
+            throw new Error((snap && snap.message) || 'Spreadsheet belum berhasil dibuat atau ditautkan.');
+          }
+
+          mergeSnapshotIntoAirport(cleanCode, snap);
+          const targetUrl = snap.spreadsheetUrl || ('https://docs.google.com/spreadsheets/d/' + snap.spreadsheetId + '/edit');
+          addLog(cleanCode, 'ENSURE', 'Spreadsheet siap [' + snap.spreadsheetId + '] (' + (snap.fileName || '-') + ').');
+          renderAll();
+
+          if (popup && !popup.closed) {
+            popup.location.href = targetUrl;
+          } else {
+            showToast('Spreadsheet ' + cleanCode + ' siap! Klik "Buka Spreadsheet" untuk membukanya.', 'success');
+          }
+        } catch (err) {
+          if (popup && !popup.closed) {
+            try { popup.close(); } catch (e) {}
+          }
+          addLog(cleanCode, 'ERROR', 'Gagal menyiapkan spreadsheet ' + cleanCode + ': ' + (err.message || err));
+          showToast('Gagal membuka spreadsheet ' + cleanCode + ': ' + (err.message || err), 'error');
+          renderAirportBanner();
+        } finally {
+          setSyncing(false);
+        }
+      }
+
       async function autoSyncAllAirportsFromSource() {
         if (!state.webAppUrl || state.connStatus !== 'online') return;
         setSyncing(true);
@@ -2000,8 +2074,18 @@ function readAirportSnapshot(target) {
           : (state.airportFilter !== 'ALL' ? state.airportFilter : state.checklistAirport);
         const ap = getAirportObj(code);
         const sheetInfo = state.airportSheets[code] || {};
-        const sheetId = isRealSpreadsheetId(sheetInfo.spreadsheetId) ? sheetInfo.spreadsheetId : (ap.refSheetId || 'Belum ditautkan');
-        const sheetUrl = sheetInfo.spreadsheetUrl || (isRealSpreadsheetId(sheetId) ? ('https://docs.google.com/spreadsheets/d/' + sheetId + '/edit') : '#');
+        const resolvedId = isRealSpreadsheetId(sheetInfo.spreadsheetId)
+          ? sheetInfo.spreadsheetId
+          : (isRealSpreadsheetId(ap.refSheetId) ? ap.refSheetId : '');
+        const hasRealSheet = isRealSpreadsheetId(resolvedId);
+        const sheetIdLabel = hasRealSheet ? resolvedId : 'Belum ditautkan';
+        const sheetUrl = hasRealSheet
+          ? (sheetInfo.spreadsheetUrl || ('https://docs.google.com/spreadsheets/d/' + resolvedId + '/edit'))
+          : '';
+
+        const openSheetControlHtml = hasRealSheet
+          ? '<a href="' + escapeHtml(sheetUrl) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Buka Spreadsheet</a>'
+          : '<button type="button" id="btnOpenAirportSheet" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">Buat &amp; Buka Spreadsheet</button>';
 
         el.innerHTML =
           '<div class="flex flex-col md:flex-row md:items-center justify-between gap-3">' +
@@ -2012,14 +2096,21 @@ function readAirportSnapshot(target) {
                   '<span class="text-sm sm:text-base font-extrabold text-main">' + escapeHtml(ap.name) + '</span>' +
                   '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">' + escapeHtml(ap.icao + ' • Regional ' + ap.region) + '</span>' +
                 '</div>' +
-                '<div class="text-[11px] text-mut font-mono truncate mt-0.5">' + escapeHtml(ap.province) + ' • ID: ' + escapeHtml(sheetId) + '</div>' +
+                '<div class="text-[11px] text-mut font-mono truncate mt-0.5">' + escapeHtml(ap.province) + ' • ID: ' + escapeHtml(sheetIdLabel) + '</div>' +
               '</div>' +
             '</div>' +
             '<div class="flex flex-wrap items-center gap-2">' +
-              '<a href="' + escapeHtml(sheetUrl) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Buka Spreadsheet</a>' +
+              openSheetControlHtml +
               '<button type="button" id="btnPullAirportBanner" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0f2d52] hover:bg-[#1e4976] text-white text-xs font-semibold cursor-pointer">Tarik Data Terbaru</button>' +
             '</div>' +
           '</div>';
+
+        const openBtn = document.getElementById('btnOpenAirportSheet');
+        if (openBtn) {
+          openBtn.onclick = function () {
+            ensureAndOpenAirportSpreadsheet(code);
+          };
+        }
 
         const pullBtn = document.getElementById('btnPullAirportBanner');
         if (pullBtn) {
