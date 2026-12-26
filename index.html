@@ -233,19 +233,23 @@
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
+            <label class="block font-bold text-sec mb-1">Eviden Temuan (Link / Keterangan)</label>
+            <input id="capEviden" type="text" placeholder="Contoh: BA Pemeriksaan APD / URL Drive" class="w-full px-3 py-2 rounded-xl border border-theme surface-subtle text-main" />
+          </div>
+          <div>
             <label class="block font-bold text-sec mb-1">Area / Lokasi</label>
             <input id="capArea" type="text" placeholder="Contoh: Power House / Runway 24" class="w-full px-3 py-2 rounded-xl border border-theme surface-subtle text-main" />
           </div>
-          <div>
-            <label class="block font-bold text-sec mb-1">Tingkat Risiko</label>
-            <select id="capRisiko" class="w-full px-3 py-2 rounded-xl border border-theme surface-subtle text-main">
-              <option value="High">High</option>
-              <option value="Moderate to High">Moderate to High</option>
-              <option value="Moderate" selected>Moderate</option>
-              <option value="Low to Moderate">Low to Moderate</option>
-              <option value="Low">Low</option>
-            </select>
-          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-sec mb-1">Tingkat Risiko</label>
+          <select id="capRisiko" class="w-full px-3 py-2 rounded-xl border border-theme surface-subtle text-main">
+            <option value="High">High</option>
+            <option value="Moderate to High">Moderate to High</option>
+            <option value="Moderate" selected>Moderate</option>
+            <option value="Low to Moderate">Low to Moderate</option>
+            <option value="Low">Low</option>
+          </select>
         </div>
         <div>
           <label class="block font-bold text-sec mb-1">Rencana Tindak Lanjut / Mitigasi</label>
@@ -308,12 +312,12 @@
         <div id="cfgTestResult" class="hidden rounded-xl border px-3 py-2 text-xs font-semibold"></div>
 
         <div class="rounded-xl border border-sky-200 bg-sky-50/70 p-4 space-y-2">
-          <div class="text-xs font-extrabold text-sky-900">Panduan Pemasangan Script Code.gs (v2.9.3-template-sync):</div>
+          <div class="text-xs font-extrabold text-sky-900">Panduan Pemasangan Script Code.gs (v2.9.4-safe-template):</div>
           <ul class="text-[11px] text-sky-900/90 space-y-1 list-disc pl-4">
-            <li>Template Master terkunci: <code class="font-mono font-bold">1jdOBPDjPyRYMyjZrl3mhFsdrg1t8TGA06QiwMWlEh74</code> (41 item Checklist).</li>
-            <li>Folder Target Drive terkunci: <code class="font-mono font-bold">1VrUB6eGp4kDdgBNx_-Pejc03_wPQAcVV</code> (migrasi otomatis dari folder lama).</li>
-            <li>Jalankan <strong>otorisasiIzinSekarang</strong> 1x, lalu <strong>Deploy → Web app</strong> (<em>Execute as: Me</em>, <em>Who has access: Anyone</em>).</li>
-            <li>Jalankan <strong>perbaikiHeaderDanFolderSemuaBandara</strong> 1x untuk merapikan header baris 8, folder, &amp; penyelarasan 41 item tanpa menghapus isian.</li>
+            <li>Template Master terkunci: <code class="font-mono font-bold">1jdOBPDjPyRYMyjZrl3mhFsdrg1t8TGA06QiwMWlEh74</code> (Checklist 41 item &amp; CAP 10 kolom A–J).</li>
+            <li>Folder Target Drive terkunci: <code class="font-mono font-bold">1VrUB6eGp4kDdgBNx_-Pejc03_wPQAcVV</code>.</li>
+            <li><strong>Proteksi Template Aktif:</strong> Membuka / menarik data tidak lagi menimpa atau menghapus baris/header spreadsheet yang sudah ada.</li>
+            <li>Jika ada spreadsheet yang baris 1–4 CAP-nya terlanjur tertimpa, jalankan fungsi <strong>pulihkanTemplateSemuaBandara</strong> 1x di editor Apps Script untuk memulihkan header dari template tanpa menghapus data.</li>
           </ul>
         </div>
 
@@ -355,18 +359,20 @@
       </div>
     </div>
   </div>
-
-  <!-- TEMPLATE CODE.GS (v2.9.3-template-sync) -->
+  <!-- TEMPLATE CODE.GS (v2.9.4-safe-template) -->
   <script type="text/plain" id="appsScriptTemplate">/**
  * Google Apps Script - Two-Way Sync 34 Bandara (PT Angkasa Pura Indonesia)
- * Versi: 2.9.3-template-sync
+ * Versi: 2.9.4-safe-template
  * Template Master: 1jdOBPDjPyRYMyjZrl3mhFsdrg1t8TGA06QiwMWlEh74
  * Target Folder  : 1VrUB6eGp4kDdgBNx_-Pejc03_wPQAcVV
- * Fitur          : Penyelarasan otomatis baris & 41 item Checklist terhadap Template Master tanpa menghapus data terisi,
- *                  pemulihan header baris 8, migrasi folder lama, dan Link Publik View-Only (?view=1&sid=...).
+ * Perubahan Penting:
+ *  - ENSURE_AIRPORT_SHEET & GET_SNAPSHOT bersifat 100% READ-ONLY pada file eksisting (tidak menimpa/menghapus baris).
+ *  - Pemetaan CAP 10 kolom penuh (A-J) mulai Baris 5 (mempertahankan Baris 1-4 banner/header & Kolom D Eviden Temuan).
+ *  - PUSH Checklist hanya memperbarui kolom F-H pada baris Kode Kegiatan yang cocok (tidak menyentuh Baris 1-8 / Kolom A-E).
+ *  - Fungsi pulihkanTemplateSemuaBandara() untuk memulihkan header Baris 1-4 CAP & Baris 8 Checklist yang terlanjur rusak.
  */
 const CONFIG = {
-  VERSION: "2.9.3-template-sync",
+  VERSION: "2.9.4-safe-template",
   API_SECRET: "NATARU-2026-AMAN",
   TEMPLATE_SPREADSHEET_ID: "1jdOBPDjPyRYMyjZrl3mhFsdrg1t8TGA06QiwMWlEh74",
   TARGET_FOLDER_ID: "1VrUB6eGp4kDdgBNx_-Pejc03_wPQAcVV",
@@ -408,24 +414,20 @@ function handleRequest_(params) {
       return jsonOut_({ ok: true, version: CONFIG.VERSION, targetFolder: CONFIG.TARGET_FOLDER_ID });
     }
     if (action === "ENSURE_AIRPORT_SHEET") {
+      // Aman & non-destruktif: hanya mencari/membuat file dari template, tidak mengubah isi/baris file yang sudah ada
       const ss = resolveAirportSpreadsheet_(params.airportCode, params.airportName);
       ensureFileInTargetFolder_(ss.getId());
-      ensureChecklistHeaderRow_(ss);
-      syncChecklistTemplateIfMismatch_(ss);
-      return jsonOut_({ ok: true, spreadsheetId: ss.getId(), url: ss.getUrl(), fileName: ss.getName() });
+      return jsonOut_({ ok: true, spreadsheetId: ss.getId(), url: ss.getUrl(), fileName: ss.getName(), version: CONFIG.VERSION });
     }
     if (action === "GET_SNAPSHOT") {
+      // Aman & read-only: hanya membaca data tanpa menimpa/menghapus baris spreadsheet
       const ss = resolveAirportSpreadsheet_(params.airportCode, params.airportName);
       ensureFileInTargetFolder_(ss.getId());
-      ensureChecklistHeaderRow_(ss);
-      syncChecklistTemplateIfMismatch_(ss);
       return jsonOut_(readSnapshot_(ss, params.airportCode));
     }
     if (action === "PUSH_UPDATES") {
       const ss = resolveAirportSpreadsheet_(params.airportCode, params.airportName);
       ensureFileInTargetFolder_(ss.getId());
-      ensureChecklistHeaderRow_(ss);
-      syncChecklistTemplateIfMismatch_(ss);
       applyUpdates_(ss, params.checklist || [], params.caps || []);
       return jsonOut_({ ok: true, spreadsheetId: ss.getId(), url: ss.getUrl(), version: CONFIG.VERSION });
     }
@@ -487,45 +489,6 @@ function ensureFileInTargetFolder_(fileId) {
   } catch (e) {}
 }
 
-function ensureChecklistHeaderRow_(ss) {
-  const sh = ss.getSheetByName(CONFIG.SHEET_CHECKLIST);
-  if (!sh) return;
-  const row8 = sh.getRange(8, 1, 1, 8).getValues()[0].join("").trim();
-  if (!row8) {
-    sh.getRange(8, 1, 1, 8).setValues([[
-      "Kode Kegiatan", "Kelompok Item", "Kegiatan Pemeriksaan",
-      "Detail Lingkup Kegiatan Pemeriksaan", "Kriteria / Parameter Standar",
-      "Status Kepatuhan", "Tingkat Risiko", "Keterangan / Temuan Lapangan"
-    ]]);
-    sh.getRange(8, 1, 1, 8).setBackground("#0f294a").setFontColor("#ffffff").setFontWeight("bold");
-  }
-}
-
-function getTemplateChecklistSpec_() {
-  const tplSs = SpreadsheetApp.openById(CONFIG.TEMPLATE_SPREADSHEET_ID);
-  const tplSh = tplSs.getSheetByName(CONFIG.SHEET_CHECKLIST);
-  if (!tplSh) return null;
-  const lastRow = tplSh.getLastRow();
-  if (lastRow < 9) return null;
-  const vals = tplSh.getRange(9, 1, lastRow - 8, 8).getValues();
-  const rows = [];
-  const validCodes = {};
-  for (let i = 0; i < vals.length; i++) {
-    const colA = String(vals[i][0] || "").trim();
-    const isCode = /^[ABC]\.\d+\.\d+$/.test(colA);
-    const isArea = /^[ABC]\.\s+/.test(colA);
-    if (!isCode && !isArea) continue;
-    rows.push({
-      isCode: isCode,
-      isArea: isArea,
-      kode: colA,
-      meta: [vals[i][0], vals[i][1], vals[i][2], vals[i][3], vals[i][4]]
-    });
-    if (isCode) validCodes[colA] = true;
-  }
-  return { rows: rows, validCodes: validCodes };
-}
-
 function normalizeStatusForSheet_(val) {
   const s = String(val || "").trim();
   const low = s.toLowerCase();
@@ -536,147 +499,131 @@ function normalizeStatusForSheet_(val) {
   return s || "Belum Dinilai";
 }
 
-function syncChecklistTemplateIfMismatch_(ss) {
-  try {
-    if (ss.getId() === CONFIG.TEMPLATE_SPREADSHEET_ID) return false;
-    const sh = ss.getSheetByName(CONFIG.SHEET_CHECKLIST);
-    if (!sh) return false;
-    const spec = getTemplateChecklistSpec_();
-    if (!spec || !spec.rows.length) return false;
-
-    const lastRow = sh.getLastRow();
-    const existingVals = lastRow >= 9 ? sh.getRange(9, 1, lastRow - 8, 8).getValues() : [];
-    const existingRows = [];
-    const savedByCode = {};
-    for (let i = 0; i < existingVals.length; i++) {
-      const colA = String(existingVals[i][0] || "").trim();
-      const isCode = /^[ABC]\.\d+\.\d+$/.test(colA);
-      const isArea = /^[ABC]\.\s+/.test(colA);
-      if (isCode) {
-        existingRows.push({ kode: colA, colC: String(existingVals[i][2] || "").trim() });
-        const st = String(existingVals[i][5] || "").trim();
-        const rk = String(existingVals[i][6] || "").trim();
-        const kt = String(existingVals[i][7] || "").trim();
-        if (!savedByCode[colA] || (st && st !== "Belum Dinilai") || rk || kt) {
-          savedByCode[colA] = { status: st ? normalizeStatusForSheet_(st) : "Belum Dinilai", risiko: rk, keterangan: kt };
-        }
-      } else if (isArea) {
-        existingRows.push({ kode: colA, isArea: true });
-      }
-    }
-
-    let isMatch = existingRows.length === spec.rows.length;
-    if (isMatch) {
-      for (let i = 0; i < spec.rows.length; i++) {
-        const exp = spec.rows[i];
-        const cur = existingRows[i];
-        if (exp.isCode) {
-          if (cur.kode !== exp.kode || cur.colC !== String(exp.meta[2] || "").trim()) {
-            isMatch = false;
-            break;
-          }
-        } else if (!cur.isArea || cur.kode !== exp.kode) {
-          isMatch = false;
-          break;
-        }
-      }
-    }
-    if (isMatch) return false;
-
-    const clearRows = Math.max(existingVals.length, spec.rows.length);
-    if (clearRows > 0) sh.getRange(9, 1, clearRows, 8).clearContent();
-    const outRows = spec.rows.map(function (r) {
-      if (r.isCode) {
-        const prev = savedByCode[r.kode] || { status: "Belum Dinilai", risiko: "", keterangan: "" };
-        return [r.meta[0], r.meta[1], r.meta[2], r.meta[3], r.meta[4], prev.status, prev.risiko, prev.keterangan];
-      }
-      return [r.meta[0], r.meta[1], r.meta[2], r.meta[3], r.meta[4], "", "", ""];
-    });
-    sh.getRange(9, 1, outRows.length, 8).setValues(outRows);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
 function isCapHeaderRow_(kode, uraian) {
   const k = String(kode || "").trim().toLowerCase();
   const u = String(uraian || "").trim().toLowerCase();
   return k === "kode kegiatan" || k === "kode" || u.indexOf("uraian temuan") === 0;
 }
 
+function findCapDataStartRow_(capSh) {
+  const checkRows = Math.min(10, Math.max(4, capSh.getLastRow()));
+  const vals = capSh.getRange(1, 1, checkRows, 3).getValues();
+  for (let r = 0; r < vals.length; r++) {
+    const c1 = String(vals[r][0] || "").trim().toLowerCase();
+    const c2 = String(vals[r][1] || "").trim().toLowerCase();
+    if ((c1 === "no" || c1 === "no.") && (c2.indexOf("kode") >= 0)) {
+      return r + 2; // 1-based baris tepat di bawah header (standar template: Baris 5)
+    }
+  }
+  return 5; // Default template: Baris 1-4 adalah judul + header, data mulai Baris 5
+}
+
 function readSnapshot_(ss, code) {
   const sh = ss.getSheetByName(CONFIG.SHEET_CHECKLIST);
-  const spec = getTemplateChecklistSpec_();
-  const validCodes = spec ? spec.validCodes : null;
   const checklist = [];
   if (sh) {
-    const vals = sh.getDataRange().getValues();
-    for (let i = 8; i < vals.length; i++) {
-      const kode = String(vals[i][0] || "").trim();
-      if (/^[ABC]\.\d+\.\d+$/.test(kode) && (!validCodes || validCodes[kode])) {
-        checklist.push({
-          kode: kode,
-          status: normalizeStatusForSheet_(vals[i][5] || "Belum Dinilai"),
-          risiko: String(vals[i][6] || ""),
-          keterangan: String(vals[i][7] || "")
-        });
+    const lastRow = sh.getLastRow();
+    if (lastRow >= 9) {
+      const vals = sh.getRange(9, 1, lastRow - 8, 8).getValues();
+      for (let i = 0; i < vals.length; i++) {
+        const kode = String(vals[i][0] || "").trim();
+        if (/^[ABC]\.\d+\.\d+$/.test(kode)) {
+          checklist.push({
+            kode: kode,
+            status: normalizeStatusForSheet_(vals[i][5] || "Belum Dinilai"),
+            risiko: String(vals[i][6] || ""),
+            keterangan: String(vals[i][7] || "")
+          });
+        }
       }
     }
   }
   const capSh = ss.getSheetByName(CONFIG.SHEET_CAP);
   const caps = [];
   if (capSh) {
-    const cVals = capSh.getDataRange().getValues();
-    for (let r = 4; r < cVals.length; r++) {
-      const kode = String(cVals[r][1] || "").trim();
-      const uraian = String(cVals[r][2] || "").trim();
-      if (!kode && !uraian) continue;
-      if (isCapHeaderRow_(kode, uraian)) continue;
-      caps.push({
-        id: code + "-" + r,
-        airport: code,
-        kodeKegiatan: kode,
-        uraianTemuan: uraian,
-        areaLokasi: String(cVals[r][3] || ""),
-        tingkatRisiko: String(cVals[r][4] || "Moderate"),
-        rencanaTindakLanjut: String(cVals[r][5] || ""),
-        unitPic: String(cVals[r][6] || ""),
-        targetSelesai: String(cVals[r][7] || ""),
-        statusPenyelesaian: String(cVals[r][8] || "Open")
-      });
+    const startRow = findCapDataStartRow_(capSh);
+    const lastRow = capSh.getLastRow();
+    if (lastRow >= startRow) {
+      const numCols = Math.max(10, capSh.getLastColumn());
+      const cVals = capSh.getRange(startRow, 1, lastRow - startRow + 1, numCols).getValues();
+      for (let i = 0; i < cVals.length; i++) {
+        const rowNum = startRow + i;
+        const kode = String(cVals[i][1] || "").trim();
+        const uraian = String(cVals[i][2] || "").trim();
+        if (!kode && !uraian) continue;
+        if (isCapHeaderRow_(kode, uraian)) continue;
+        caps.push({
+          id: (cVals[i][10] ? String(cVals[i][10]).trim() : (code + "-" + rowNum)),
+          airport: code,
+          kodeKegiatan: kode,
+          uraianTemuan: uraian,
+          evidenTemuan: String(cVals[i][3] || ""),
+          areaLokasi: String(cVals[i][4] || ""),
+          tingkatRisiko: String(cVals[i][5] || "Moderate"),
+          rencanaTindakLanjut: String(cVals[i][6] || ""),
+          unitPic: String(cVals[i][7] || ""),
+          targetSelesai: String(cVals[i][8] || ""),
+          statusPenyelesaian: String(cVals[i][9] || "Open")
+        });
+      }
     }
   }
   return { ok: true, spreadsheetId: ss.getId(), url: ss.getUrl(), checklist: checklist, caps: caps, version: CONFIG.VERSION };
 }
 
 function applyUpdates_(ss, checklist, caps) {
+  // 1. Checklist Inspeksi: HANYA memperbarui Kolom F-H pada baris Kode Kegiatan yang cocok (Baris 9+)
   const sh = ss.getSheetByName(CONFIG.SHEET_CHECKLIST);
-  if (sh && checklist.length) {
+  if (sh && Array.isArray(checklist) && checklist.length) {
     const map = {};
-    checklist.forEach(function (it) { map[it.kode] = it; });
-    const vals = sh.getDataRange().getValues();
-    for (let i = 8; i < vals.length; i++) {
-      const k = String(vals[i][0] || "").trim();
-      if (map[k]) {
-        sh.getRange(i + 1, 6, 1, 3).setValues([[
-          normalizeStatusForSheet_(map[k].status || "Belum Dinilai"),
-          map[k].risiko || "",
-          map[k].keterangan || ""
-        ]]);
+    checklist.forEach(function (it) { if (it && it.kode) map[String(it.kode).trim().toUpperCase()] = it; });
+    const lastRow = sh.getLastRow();
+    if (lastRow >= 9) {
+      const codeCol = sh.getRange(9, 1, lastRow - 8, 1).getValues();
+      const targetRange = sh.getRange(9, 6, lastRow - 8, 3);
+      const curVals = targetRange.getValues();
+      let changed = false;
+      for (let i = 0; i < codeCol.length; i++) {
+        const k = String(codeCol[i][0] || "").trim().toUpperCase();
+        if (map[k]) {
+          curVals[i] = [
+            normalizeStatusForSheet_(map[k].status || "Belum Dinilai"),
+            map[k].risiko || "",
+            map[k].keterangan || ""
+          ];
+          changed = true;
+        }
       }
+      if (changed) targetRange.setValues(curVals);
     }
   }
+
+  // 2. Temuan & CAP: Menulis 10 kolom (A-J) mulai Baris 5 (tidak pernah menyentuh Baris 1-4 & format dropdown)
   const capSh = ss.getSheetByName(CONFIG.SHEET_CAP);
   if (capSh && Array.isArray(caps)) {
+    const startRow = findCapDataStartRow_(capSh); // Minimal Baris 5
+    const safeStart = Math.max(5, startRow);
     const lastR = capSh.getLastRow();
-    if (lastR >= 5) capSh.getRange(5, 1, lastR - 4, 9).clearContent();
+    if (lastR >= safeStart) {
+      capSh.getRange(safeStart, 1, lastR - safeStart + 1, 10).clearContent();
+    }
     const cleanCaps = caps.filter(function (c) { return !isCapHeaderRow_(c.kodeKegiatan, c.uraianTemuan); });
     if (cleanCaps.length) {
       const rows = cleanCaps.map(function (c, i) {
-        return [i + 1, c.kodeKegiatan || "", c.uraianTemuan || "", c.areaLokasi || "", c.tingkatRisiko || "Moderate", c.rencanaTindakLanjut || "", c.unitPic || "", c.targetSelesai || "", c.statusPenyelesaian || "Open"];
+        return [
+          i + 1,
+          c.kodeKegiatan || "",
+          c.uraianTemuan || "",
+          c.evidenTemuan || "",
+          c.areaLokasi || "",
+          c.tingkatRisiko || "Moderate",
+          c.rencanaTindakLanjut || "",
+          c.unitPic || "",
+          c.targetSelesai || "",
+          c.statusPenyelesaian || "Open"
+        ];
       });
-      capSh.getRange(5, 1, rows.length, 9).setValues(rows);
+      capSh.getRange(safeStart, 1, rows.length, 10).setValues(rows);
     }
   }
 }
@@ -716,23 +663,80 @@ function servePublicViewPage_(sid) {
   return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-function perbaikiHeaderDanFolderSemuaBandara() {
+/**
+ * Jalankan 1x secara manual di editor Apps Script untuk memulihkan header Baris 1-4 tab CAP
+ * dan Baris 8 tab Checklist yang terlanjur tertimpa, langsung dari Template Master tanpa menghapus data.
+ */
+function pulihkanTemplateSemuaBandara() {
+  const tplSs = SpreadsheetApp.openById(CONFIG.TEMPLATE_SPREADSHEET_ID);
+  const tplCap = tplSs.getSheetByName(CONFIG.SHEET_CAP);
+  const tplChk = tplSs.getSheetByName(CONFIG.SHEET_CHECKLIST);
+  const tplCapHeaderVals = tplCap ? tplCap.getRange(1, 1, 4, 10).getValues() : null;
+  const tplChkRow8Vals = tplChk ? tplChk.getRange(8, 1, 1, 8).getValues() : null;
+
   const folders = [CONFIG.OLD_FOLDER_ID, CONFIG.TARGET_FOLDER_ID];
-  let count = 0, fixedTemplate = 0;
+  let total = 0, fixedCap = 0, fixedChk = 0;
   folders.forEach(function (fid) {
     try {
       const iter = DriveApp.getFolderById(fid).getFilesByType(MimeType.GOOGLE_SHEETS);
       while (iter.hasNext()) {
         const f = iter.next();
+        if (f.getId() === CONFIG.TEMPLATE_SPREADSHEET_ID) continue;
         ensureFileInTargetFolder_(f.getId());
         const ss = SpreadsheetApp.openById(f.getId());
-        ensureChecklistHeaderRow_(ss);
-        if (syncChecklistTemplateIfMismatch_(ss)) fixedTemplate++;
-        count++;
+
+        // 1. Cek & pulihkan header Baris 1-4 tab CAP jika tertimpa data
+        const capSh = ss.getSheetByName(CONFIG.SHEET_CAP);
+        if (capSh && tplCapHeaderVals) {
+          const r4c1 = String(capSh.getRange(4, 1).getValue() || "").trim().toLowerCase();
+          const r4c2 = String(capSh.getRange(4, 2).getValue() || "").trim().toLowerCase();
+          const headerValid = (r4c1 === "no" || r4c1 === "no.") && r4c2.indexOf("kode") >= 0;
+          if (!headerValid) {
+            // Selamatkan baris data yang sempat tertulis di Baris 2-4
+            const rescued = [];
+            const topVals = capSh.getRange(2, 1, 3, 10).getValues();
+            for (let i = 0; i < topVals.length; i++) {
+              const kode = String(topVals[i][1] || "").trim();
+              const uraian = String(topVals[i][2] || "").trim();
+              if (/^[ABC]\.\d+\.\d+$/i.test(kode) || (kode && uraian && !isCapHeaderRow_(kode, uraian))) {
+                rescued.push(topVals[i]);
+              }
+            }
+            if (rescued.length) {
+              capSh.insertRowsBefore(5, rescued.length);
+              capSh.getRange(5, 1, rescued.length, 10).setValues(rescued);
+            }
+            capSh.getRange(1, 1, 4, 10).setValues(tplCapHeaderVals);
+            // Rapikan penomoran ulang kolom A mulai Baris 5
+            const lastR = capSh.getLastRow();
+            if (lastR >= 5) {
+              const dataVals = capSh.getRange(5, 1, lastR - 4, 3).getValues();
+              let num = 1;
+              for (let r = 0; r < dataVals.length; r++) {
+                if (String(dataVals[r][1] || "").trim() || String(dataVals[r][2] || "").trim()) {
+                  capSh.getRange(5 + r, 1).setValue(num++);
+                }
+              }
+            }
+            fixedCap++;
+          }
+        }
+
+        // 2. Cek & pulihkan header Baris 8 tab Checklist jika kosong
+        const chkSh = ss.getSheetByName(CONFIG.SHEET_CHECKLIST);
+        if (chkSh && tplChkRow8Vals) {
+          const r8 = chkSh.getRange(8, 1, 1, 8).getValues()[0].join("").trim();
+          if (!r8) {
+            chkSh.getRange(8, 1, 1, 8).setValues(tplChkRow8Vals);
+            chkSh.getRange(8, 1, 1, 8).setBackground("#0f294a").setFontColor("#ffffff").setFontWeight("bold");
+            fixedChk++;
+          }
+        }
+        total++;
       }
     } catch (e) {}
   });
-  return "Selesai merapikan " + count + " file (" + fixedTemplate + " file disesuaikan ke template 41 item).";
+  return "Selesai memeriksa " + total + " file (" + fixedCap + " header CAP dipulihkan, " + fixedChk + " header Checklist dipulihkan).";
 }</script>
 
   <!-- MAIN APPLICATION SCRIPT -->
@@ -2051,6 +2055,7 @@ function perbaikiHeaderDanFolderSemuaBandara() {
           sel.value = capItem.airport;
           document.getElementById('capKode').value = capItem.kodeKegiatan || '';
           document.getElementById('capUraian').value = capItem.uraianTemuan || '';
+          document.getElementById('capEviden').value = capItem.evidenTemuan || '';
           document.getElementById('capArea').value = capItem.areaLokasi || '';
           document.getElementById('capRisiko').value = normalizeRiskLevel(capItem.tingkatRisiko) || 'Moderate';
           document.getElementById('capMitigasi').value = capItem.rencanaTindakLanjut || '';
@@ -2063,6 +2068,7 @@ function perbaikiHeaderDanFolderSemuaBandara() {
           sel.value = state.activeAirport;
           document.getElementById('capKode').value = '';
           document.getElementById('capUraian').value = '';
+          document.getElementById('capEviden').value = '';
           document.getElementById('capArea').value = '';
           document.getElementById('capRisiko').value = 'Moderate';
           document.getElementById('capMitigasi').value = '';
@@ -2578,6 +2584,7 @@ function perbaikiHeaderDanFolderSemuaBandara() {
             airport: document.getElementById('capAirport').value,
             kodeKegiatan: document.getElementById('capKode').value.trim().toUpperCase() || 'A.1.1',
             uraianTemuan: document.getElementById('capUraian').value.trim(),
+            evidenTemuan: document.getElementById('capEviden').value.trim(),
             areaLokasi: document.getElementById('capArea').value.trim(),
             tingkatRisiko: document.getElementById('capRisiko').value,
             rencanaTindakLanjut: document.getElementById('capMitigasi').value.trim(),
@@ -2607,7 +2614,7 @@ function perbaikiHeaderDanFolderSemuaBandara() {
         };
         document.getElementById('btnCloseConfig').onclick = function () { document.getElementById('configModal').classList.add('hidden'); };
         document.getElementById('btnCopyGas').onclick = function () {
-          copyText(document.getElementById('appsScriptTemplate').textContent, 'Script Code.gs (v2.9.3-template-sync) disalin!');
+          copyText(document.getElementById('appsScriptTemplate').textContent, 'Script Code.gs (v2.9.4-safe-template) disalin!');
         };
         document.getElementById('btnTestConn').onclick = async function () {
           state.gasUrl = document.getElementById('cfgGasUrl').value.trim();
